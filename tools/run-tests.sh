@@ -7,8 +7,7 @@
 #   4. sim smoke       — one seeded 20k-tick self-play match twice:
 #                        findings must be empty and the two checksums equal
 #                        (whole-match health + run-to-run determinism)
-# tools/mp-tests.js (live PeerJS lockstep) is NOT included — it needs
-# network; run it separately when the netcode or command shapes change.
+# Run the longer, local multi-browser WebRTC suite separately when netcode or command shapes change.
 #
 #   tools/run-tests.sh            # everything
 #   tools/run-tests.sh fast       # skip the sim smoke (~1 min faster)

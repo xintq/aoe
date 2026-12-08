@@ -10,13 +10,11 @@
      a blank scenario world instead of the menu. __editorMode (set below,
      before any script) gates the additive guards in init.js and input.js. -->
 <script>window.UI_VARIANT='mobile'; window.__editorMode=true;</script>
-<script src="vendor/peerjs.min.js"></script>
-<script src="vendor/qrcode.js"></script>
 <script>
 // Cache-busted local includes (the lab2d.html loader): the editor is a DEV
 // tool — a stale cached logic.js here means "the feature doesn't work in
 // the editor" bug reports that are really the browser cache (bit twice).
-// document.write preserves load order. CDN scripts above stay cacheable.
+// document.write preserves load order.
 (function(){
   const v = Date.now();
   // (index.html's list — the game's whole interface and its 3D view — then the editor; not boot.js: the editor boots)

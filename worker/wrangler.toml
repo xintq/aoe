@@ -4,7 +4,7 @@ compatibility_date = "2024-09-01"
 
 [vars]
 # Comma-separated deployed origins (scheme + host, with no path). Loopback is also allowed.
-ALLOWED_ORIGINS = "https://xintq.github.io"
+ALLOWED_ORIGINS = ""
 # Public id of the Cloudflare TURN key; its API token is the TURN_KEY_SECRET secret
 # (`npx wrangler secret put TURN_KEY_SECRET`), never committed.
 TURN_KEY_ID = ""

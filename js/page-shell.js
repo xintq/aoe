@@ -3,6 +3,11 @@
 // ---- Tiny DOM helpers (page-shell loads first, so every file can use them) ----
 // THE show/hide idiom: null-safe, '' restores the stylesheet's display.
 function byId(id){ return document.getElementById(id); }
+function multiplayerEnabled(){ return window.AOE_SITE_CONFIG?.multiplayerEnabled === true; }
+// PeerJS probes WebRTC as soon as it loads. Only an enabled game needs these scripts before net.js starts.
+if (multiplayerEnabled()) {
+  document.write('<script src="vendor/peerjs.min.js"></script><script src="vendor/qrcode.js"></script>');
+}
 function show(idOrEl, visible, mode){
   let el = typeof idOrEl === 'string' ? byId(idOrEl) : idOrEl;
   if (el) el.style.display = visible ? (mode || '') : 'none';
@@ -355,7 +360,7 @@ document.body.insertAdjacentHTML('afterbegin', `
       <p><b>角色模式：</b>选中单位后点眼睛按钮，即可从它身后以 3D 视角跟随并亲自操控。开启<b>设置 → 城镇托管</b>，可把经济、建造和军队交给 AI 管理。<b>设置 → 视角</b>可随时切换 2D 地图和 3D 世界。</p>
     </div>
 
-    <div class="help-section">
+    <div class="help-section"${multiplayerEnabled() ? '' : ' style="display:none;"'}>
       <h4>与好友联机</h4>
       <p>在主菜单选择<b>多人游戏</b>，把邀请链接或二维码分享给朋友。每局最多 <b>10 名玩家</b>，可自由组合真人和 AI。掉线后的处理方式由房主决定，可暂停等候重连、让 AI 临时接管城镇，或继续对局并保留城镇现状。所有玩家都能在菜单中暂停游戏。</p>
     </div>
@@ -513,7 +518,7 @@ document.body.insertAdjacentHTML('afterbegin', `
              URL); flip the display back on to re-expose it in the menu. -->
         <button type="button" id="editor-btn" class="menu-action-btn" onclick="location.href='editor.html'" style="display:none;">${menuIcon('editor')}场景编辑器</button>
       </div>
-      <div class="menu-button-container" id="mp-row">
+      <div class="menu-button-container" id="mp-row"${multiplayerEnabled() ? '' : ' style="display:none;"'}>
         <button type="button" id="host-game-btn" class="menu-action-btn" onclick="onHostClicked()">${menuIcon('host')}多人游戏</button>
       </div>
     </div>

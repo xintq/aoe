@@ -36,11 +36,12 @@ function report(section, r){
 
 // Every section gets a fresh page on the given entry point. The in-page
 // helpers (ok/silence) are injected so section bodies stay assertion-only.
-async function withPage(browser, port, entry, fn){
+async function withPage(browser, port, entry, fn, beforeLoad){
   const page = await browser.newPage();
   await page.addInitScript(() => { window.__noHills = true; });   // flat ground: the tests click at flat-map points
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
+  if (beforeLoad) await beforeLoad(page);
   await page.goto(`http://127.0.0.1:${port}${entry}`, { waitUntil: 'load' });
   await page.waitForFunction(() => typeof update === 'function');
   await page.evaluate(() => {
@@ -61,6 +62,69 @@ async function withPage(browser, port, entry, fn){
   const browser = await launchBrowser(chromium, args.headed === '1');
 
   const sections = {
+    'local-only-entry': async () => {
+      const results = { pass: [], fail: [] };
+      for (const entry of ['/index.html?join=old-room&view=2d', '/classic.html?host=old-room&view=2d']) {
+        const external = [];
+        const r = await withPage(browser, port, entry, p => p.evaluate(async () => {
+          const T = window.__T;
+          T.ok('old room links keep the single-player menu and other URL settings',
+            location.search === '?view=2d' && !netRole && !byId('start-game-btn').disabled);
+          for (const mode of ['prestart', 'ingame', 'gameover', 'restart-ready']) {
+            applyMenuMode(mode);
+            T.ok(mode + ' menu hides multiplayer', byId('mp-row').getClientRects().length === 0);
+          }
+          onHostClicked(); enterGuestJoinMode('unused'); enterHostResumeMode('unused');
+          await Promise.allSettled([hostSession(), joinSession('unused')]);
+          T.ok('disabled connection entry points leave the local game and transport untouched', !netRole && !netPeer && !window.__attemptedPeer);
+          applyMenuMode('prestart');
+          byId('start-game-btn').click();
+          T.ok('single-player setup opens from an old invite', byId('menu-panel-setup').getClientRects().length > 0);
+          return T;
+        }), async p => {
+          await p.route('**/*', route => {
+            if (new URL(route.request().url()).hostname === '127.0.0.1') return route.continue();
+            external.push(route.request().url()); return route.abort();
+          });
+          await p.route('**/vendor/peerjs.min.js', route => route.fulfill({
+            contentType: 'text/javascript', body: 'window.Peer = class { constructor(){ window.__attemptedPeer = true; throw Error("offline test"); } };'
+          }));
+          await p.routeWebSocket(/.*/, ws => { external.push(ws.url()); ws.close(); });
+        });
+        (external.length ? r.fail : r.pass).push('no external request from ' + entry);
+        results.pass.push(...r.pass); results.fail.push(...r.fail);
+      }
+      return results;
+    },
+
+    'local-only-multiplayer-save': () => withPage(browser, port, '/index.html', p => p.evaluate(async () => {
+      const T = window.__T;
+      restartGame('standard');
+      const save = structuredClone(serializeGame());
+      save.wasMultiplayerGame = true;
+      save.hostPeerId = 'previous-host'; save.seatTokens = [{ seat: 1, token: 'previous-guest' }];
+      save.teamControllers = [{ type: 'human' }, { type: 'human' }];
+      save.coSeats = [{ team: 1, name: '共享城镇' }];
+      const tc = save.entities.find(e => e.team === 1 && e.btype === 'TC');
+      save.pendingCommands = [[save.tick + 1, [
+        { seat: 2, seq: 1, cmd: { kind: 'rally', bldgId: tc.id, tileX: 24, tileY: 23 } },
+        { seat: 1, seq: 1, cmd: { kind: 'autopilot', on: false } }
+      ]]];
+      let autosaveExcluded, feedback;
+      const startAutosave = window.singlePlayerAutosave.begin;
+      window.singlePlayerAutosave.begin = multiplayer => { autosaveExcluded = !!multiplayer; startAutosave(multiplayer); };
+      window.showMsg = msg => { feedback = msg; };
+      T.ok('multiplayer file loads into a local match', loadGame(save) === 'save' && gameStarted && !gamePaused && !netRole && !netPeer);
+      T.ok('the host plays locally and other human towns become AI', myTeam === 0 && teamControllers[0].type === 'human' && isAITeam(1) && coSeats.length === 0);
+      const local = serializeGame();
+      T.ok('the new save and autosave have no room identity', autosaveExcluded === false && !local.wasMultiplayerGame && !local.hostPeerId && !local.seatTokens && !window.__mpSession.loadedHostPeerId);
+      T.ok('players are told that the computer controls the other towns', feedback.includes('电脑接管'));
+      T.ok('queued shared-town orders survive another local save/load', applySavedGame(structuredClone(local)) && commandQueue.get(tick + 1).length === 1);
+      update();
+      T.ok('the shared-town order runs without returning its controller to a remote player', entitiesById.get(tc.id).rallyX === 24 && isAITeam(1));
+      T.ok('the source file keeps its human controller', save.teamControllers[1].type === 'human' && save.coSeats.length === 1);
+      return T;
+    })),
 
     // ------------------------------------------------ rollback block-grid sync
     // unitBlock is a derived per-tick pathfinding grid, NOT part of the snapshot.
@@ -172,6 +236,8 @@ async function withPage(browser, port, entry, fn){
 
     'cancel-host-handshake': () => withPage(browser, port, '/index.html', p => p.evaluate(async () => {
       const T = window.__T, peers = [];
+      window.AOE_SITE_CONFIG = { multiplayerEnabled: true, publicGameUrl: location.origin + '/' };
+      window.Peer = class {};
       netTurnReady = () => Promise.resolve();
       netNewPeer = () => {
         const listeners = new Map();
@@ -202,7 +268,7 @@ async function withPage(browser, port, entry, fn){
 
     'optional-turn-endpoint': () => withPage(browser, port, '/index.html', p => p.evaluate(async () => {
       const T = window.__T, calls = [];
-      window.AOE_SITE_CONFIG = { turnEndpoint: '' };
+      window.AOE_SITE_CONFIG = { multiplayerEnabled: true, turnEndpoint: '' };
       window.fetch = async endpoint => {
         calls.push(endpoint);
         return Response.json({ iceServers: [{ urls: 'turn:relay.example.test', username: 'test', credential: 'test' }] });
@@ -1246,6 +1312,42 @@ async function withPage(browser, port, entry, fn){
       T.ok('omitting the seat count starts a two-player world after a larger one', NUM_TEAMS === 2 && resources.length === 2);
       return T;
     })),
+
+    'local-game-assets': async () => {
+      const context = await browser.newContext();
+      const base = 'http://127.0.0.1:' + port;
+      const result = {pass: [], fail: []};
+      try {
+        await context.route(/^https?:/, route => {
+          const url = new URL(route.request().url());
+          if (url.origin === base) return route.continue();
+          result.fail.push('unexpected external request: ' + url.origin);
+          return route.abort();
+        });
+        await context.routeWebSocket(/^wss?:/, socket => {
+          result.fail.push('single-player tried to open a WebSocket');
+          socket.close();
+        });
+        for (const skin of ['index.html', 'classic.html']) {
+          const page = await context.newPage();
+          page.on('pageerror', err => result.fail.push(err.message));
+          await page.goto(base + '/' + skin, {waitUntil:'load'});
+          const localMode = await page.evaluate(() => typeof Peer === 'undefined' && !document.querySelector('#host-game-btn')?.getClientRects().length);
+          (localMode ? result.pass : result.fail).push(skin + ' starts without PeerJS or a multiplayer entry');
+          const fonts = await page.evaluate(async () => {
+            const loaded = await Promise.all(['500 16px Cinzel', '400 16px Inter'].map(font => document.fonts.load(font)));
+            return loaded.every(faces => faces.length > 0 && faces.every(face => face.status === 'loaded'));
+          });
+          (fonts ? result.pass : result.fail).push(skin + ' loads its bundled fonts');
+          await page.locator('#learn-btn').click();
+          await page.locator('#learn-list button').first().click();
+          await page.waitForFunction(() => gameStarted && tick > 0 && scenarioState?.log.length > 0);
+          result.pass.push(skin + ' opens and runs the tutorial using only the local server');
+          await page.close();
+        }
+        return result;
+      } finally { await context.close(); }
+    },
 
     'single-player-autosave': async () => {
       const context = await browser.newContext();

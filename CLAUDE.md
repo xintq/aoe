@@ -89,7 +89,7 @@ hud-tests → sim smoke with determinism check). See `tools/README.md` for the
 full tooling guide. Working rules:
 
 - **Targeted while iterating**: run the suite closest to the blast radius;
-  the full battery before committing. `tools/mp-tests.js` (needs network)
+  the full battery before committing. `tools/mp-tests.js` (loopback only)
   only when netcode or command shapes change.
 - **Sim workflow**: reproduce with a fixed seed (`tools/simulate.sh seed=N`),
   fix, re-run the same seed. `end.checksum` is the cross-version equivalence

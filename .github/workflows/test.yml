@@ -29,8 +29,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: 运行回归测试
         run: bash tools/run-tests.sh
-      - name: 验证跨设备邀请和 WebRTC 重连
-        run: node tools/mp-tests.js localSignal=1 only=invite
+      - name: 在本机浏览器验证邀请和 WebRTC 重连
+        run: node tools/mp-tests.js only=invite
 
   windows-edge:
     name: Windows Edge · ${{ matrix.scale }}×

@@ -306,6 +306,12 @@ function applySavedGame(data, opts){
   }
   try {
     const world = prepareSavedWorld(data);
+    const localCopy = data.wasMultiplayerGame && !multiplayerEnabled() && !window.__editorMode;
+    if (localCopy) {
+      if (netRole) leaveMpSession();
+      myTeam = 0;
+      localHumanTeam = 0;
+    }
     MAP = data.MAP;
     // Math.round, not a bare assignment: a save taken from the GUEST side
     // can have a fractional tick (js/init.js's gameLoop() deliberately
@@ -420,7 +426,23 @@ function applySavedGame(data, opts){
     restoreScenario(data.scenario); // (js/triggers.js)
     elevSpec = data.elevSpec || null;
     setCoSeats(data.coSeats); mySeat = 0;   // (a save is loaded by its host)
-    restorePendingCommands(data.pendingCommands);
+    let pending = data.pendingCommands;
+    if (localCopy) {
+      teamControllers = teamControllers.map((c, t) => t > 0 && seatHasPerson(t)
+        ? { ...c, type: 'ai', difficulty: c.difficulty || aiDifficulty, autopilot: false, standIn: false } : c);
+      // Local saves address orders by team. Keep issued orders (including shared-town orders) in
+      // their original per-town order, dropping remote changes of controller or character ownership.
+      pending = (pending || []).map(([at, orders]) => {
+        const kept = orders.filter(({seat, cmd}) => {
+          if (cmd.kind === 'set-controller') return false;
+          return seat === 0 || (cmd.kind !== 'autopilot' && cmd.kind !== 'possess');
+        });
+        kept.sort((a, b) => a.seat - b.seat || a.seq - b.seq);
+        return [at, kept.map(({seat, cmd}, i) => ({ seat: seatTeam(seat), seq: i + 1, cmd }))];
+      });
+      setCoSeats([]);
+    }
+    restorePendingCommands(pending);
 
     window.fogDisabled = !!data.fogDisabled;
     if (opts && opts.fromOpponentMirror) {
@@ -521,7 +543,7 @@ function applySavedGame(data, opts){
         recomputeGamePaused();
       }
       if (window.showMsg) showMsg('存档已载入，继续对局');
-    } else if (!window.__editorMode && data.wasMultiplayerGame && typeof onHostClicked === 'function') {
+    } else if (multiplayerEnabled() && !window.__editorMode && data.wasMultiplayerGame && typeof onHostClicked === 'function') {
       // Skip the manual "now open the menu and click Host yourself" step —
       // the file is already tagged as having come from a multiplayer
       // match, so we already know that's what the user wants. Keep the
@@ -552,9 +574,9 @@ function applySavedGame(data, opts){
       localMenuOpen = false;
       recomputeGamePaused();
       if (window.enterDefaultView) window.enterDefaultView(); // the player's 2D/3D choice (js/pov3d.js)
-      if (window.showMsg) showMsg('存档已载入');
+      if (window.showMsg) showMsg(localCopy ? '已载入单人副本，其他玩家的城镇由电脑接管。' : '存档已载入');
     }
-    if (!opts?.fromAutosave) window.singlePlayerAutosave?.begin(data.wasMultiplayerGame);
+    if (!opts?.fromAutosave) window.singlePlayerAutosave?.begin(data.wasMultiplayerGame && !localCopy);
     return true;
   } catch (err) {
     console.error('Load failed:', err);

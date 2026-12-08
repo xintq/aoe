@@ -1,0 +1,16 @@
+/* Latin subsets distributed with the game. See the accompanying SIL Open Font Licenses. */
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url('cinzel-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('inter-latin.woff2') format('woff2');
+}

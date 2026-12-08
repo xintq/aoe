@@ -684,15 +684,23 @@ function restoreMenuForMatch(){
   show('load-game-btn', false);
 }
 
-function copyMpLink(){
+async function copyMpLink(){
   let box = byId('mp-link-box');
-  if (!box) return;
+  if (!box || !box.value) return;
   box.select();
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(box.value)
-      .then(() => { if (window.showMsg) showMsg('邀请链接已复制'); })
-      .catch(() => {});
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(box.value);
+      showMsg('邀请链接已复制');
+      return;
+    } catch (_) { /* try copying the selected text */ }
   }
+  // HTTP pages and some mobile browsers only expose the selection-based clipboard.
+  box.focus();
+  box.select();
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch (_) {}
+  showMsg(copied ? '邀请链接已复制' : '已选中邀请链接，请手动复制');
 }
 
 // A loopback or LAN address in a QR code points at the guest's device or another private network.
@@ -724,6 +732,7 @@ function mpInvitePage(pageUrl = location.href, publicGameUrl = window.AOE_SITE_C
 let mpHostingFromExistingGame = false;
 
 function onHostClicked(){
+  if (!multiplayerEnabled()) return;
   let invite;
   try { invite = mpInvitePage(); }
   catch (err) {
@@ -1048,7 +1057,7 @@ window.onGuestConnectionClosed = function(seat){
 // time, passively waiting on the `connection` listener already registered
 // in hostSession() (js/net.js), same as it did for the original join.
 function attemptReconnect(){
-  if (netConnected || gameOver) return;
+  if (!multiplayerEnabled() || netConnected || gameOver) return;
   const epoch = netSessionEpoch;
   joinSession(window.__mpSession.hostPeerId).catch(err => {
     if (epoch !== netSessionEpoch || netRole !== 'guest' || err.name === 'AbortError') return;
@@ -1165,6 +1174,7 @@ onNetMessage((msg, src) => {
 // whole world over the network (Phase 2/net-sync.js), not generate its own
 // via init()'s local genMap()/STARTS spawn.
 function enterGuestJoinMode(hostPeerId){
+  if (!multiplayerEnabled()) return;
   // No team/seat hardcoding here: the seat arrives in the host's 'welcome'
   // (lobby identity) and the authoritative team in lockstep-start/-resume's
   // yourTeam (js/lockstep.js).
@@ -1193,6 +1203,7 @@ function enterGuestJoinMode(hostPeerId){
 // random-id fallback, which would reclaim NOTHING (the guest would retry a
 // dead id forever).
 function enterHostResumeMode(peerId){
+  if (!multiplayerEnabled()) return;
   const epoch = netSessionEpoch;
   window.__mpSession.awaitingStateFromGuest = true;
   // This crashed page has no save file — the persisted session map
@@ -1238,6 +1249,7 @@ function enterHostResumeMode(peerId){
 // — otherwise "Could not connect" would be a dead end with a page refresh
 // as the only recourse.
 function attemptGuestJoin(){
+  if (!multiplayerEnabled()) return;
   const epoch = netSessionEpoch;
   let retryBtn = byId('mp-retry-btn');
   if (retryBtn) retryBtn.style.display = 'none';
@@ -1274,6 +1286,7 @@ function applyMenuMode(mode){
   let loadBtn = byId('load-game-btn');
   if (!menu) return;
   window.menuMode = mode;
+  if (mpRow) mpRow.style.display = multiplayerEnabled() && mode !== 'ingame' && !netRole ? '' : 'none';
   show('pause-game-btn', mode === 'ingame' && lockstepEnabled());
 
   // The VICTORY/DEFEAT banner block only exists in 'gameover' mode.
@@ -1318,7 +1331,6 @@ function applyMenuMode(mode){
     }
     if (resumeBtn) resumeBtn.style.display = 'none';
     if (loadBtn) loadBtn.style.display = liveMp ? 'none' : '';
-    if (mpRow) mpRow.style.display = netRole ? 'none' : '';
     if (saveBtn) saveBtn.style.display = 'none';
   } else if (mode === 'ingame') {
     // Restart and Load are both dropped from the mid-game menu entirely —
@@ -1339,7 +1351,6 @@ function applyMenuMode(mode){
     // ever needing to click Host themselves. A live MP session already
     // hides this row too (restoreMenuForMatch()) — this just extends the
     // same idea to plain single-player's mid-game menu.
-    if (mpRow) mpRow.style.display = 'none';
     // Save is hidden by default in the HTML (no match exists on the
     // pristine pre-game screen) — this is the general "a match now exists"
     // signal for ANY mid-game pause menu, single-player included, not just
@@ -1349,13 +1360,11 @@ function applyMenuMode(mode){
     if (startBtn) { startBtn.style.display = ''; startBtn.textContent = '开始'; }
     if (resumeBtn) resumeBtn.style.display = 'none';
     if (loadBtn) loadBtn.style.display = '';
-    if (mpRow) mpRow.style.display = '';
     if (saveBtn) saveBtn.style.display = 'none';
   } else {
     if (startBtn) { startBtn.style.display = ''; startBtn.textContent = '开始游戏'; }
     if (resumeBtn) resumeBtn.style.display = 'none';
     if (loadBtn) loadBtn.style.display = '';
-    if (mpRow) mpRow.style.display = '';
     if (saveBtn) saveBtn.style.display = 'none';
   }
   // Lessons are single-player: offered from the start/end menus, and mid-lesson (to restart or switch lessons) —
@@ -1722,8 +1731,15 @@ function gameLoop(){
 // recovers the match from the connected guest's live mirror.
 let bootParams = (typeof window !== 'undefined' && window.location)
   ? new URLSearchParams(window.location.search) : new URLSearchParams();
-let joinHostId = bootParams.get('join');
-let resumeHostId = joinHostId ? null : bootParams.get('host');
+const disabledRoomLink = !multiplayerEnabled() && (bootParams.has('join') || bootParams.has('host'));
+let joinHostId = multiplayerEnabled() ? bootParams.get('join') : null;
+let resumeHostId = multiplayerEnabled() && !joinHostId ? bootParams.get('host') : null;
+if (disabledRoomLink) {
+  const url = new URL(location.href);
+  url.searchParams.delete('join');
+  url.searchParams.delete('host');
+  try { history.replaceState(null, '', url.href); } catch (_) {} // a sandboxed page may disallow history edits
+}
 
 if (window.__editorMode) {
   // Scenario editor (editor.html): skip the normal init()/menu. The editor
@@ -1754,6 +1770,8 @@ if (joinHostId) {
   enterGuestJoinMode(joinHostId);
 } else if (resumeHostId) {
   enterHostResumeMode(resumeHostId);
+} else if (disabledRoomLink) {
+  showMsg('当前为本地单机模式，可开始游戏或读取存档。');
 }
 
 // The "Switch to Classic/Mobile UI" footer link on the main menu panel —

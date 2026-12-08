@@ -2,14 +2,14 @@
 // ---- MULTIPLAYER tests (Playwright driver) ----
 // Drives REAL multi-tab matches through the host-relay star: one host page
 // plus 1-3 guest pages in the same browser context, connected through the
-// live PeerJS cloud signaling server or a local test signaling service.
+// local test signaling service and real WebRTC data channels on this machine.
 // Complements tools/hud-tests.js (single-page HUD/command probes) and
 // tools/simulate.sh (headless whole-match health).
 //
 //   node tools/mp-tests.js            # run everything, exit 1 on any FAIL
 //   node tools/mp-tests.js headed=1   # watch it
 //   node tools/mp-tests.js only=1v1   # substring filter on scenario names
-//   node tools/mp-tests.js localSignal=1 only=invite   # two origins, local signaling, real WebRTC
+//   node tools/mp-tests.js only=invite   # two loopback origins, real WebRTC
 //
 // Identity note: pages in one Playwright context share localStorage (the
 // per-browser token) but each page has its own sessionStorage (the per-tab
@@ -139,55 +139,33 @@ async function assertChecksumsAgree(pages){
 // ---- scenarios ----
 
 (async () => {
-  // A maintainer can open a dedicated room on another network and start the published-site check.
-  if (args.publicGuest === '1') {
-    const root = new URL(process.env.PAGES_ROOT);
-    const invite = new URL(process.env.AOE_PUBLIC_INVITE);
-    const pages = ['', 'index.html', 'classic.html'].map(entry => new URL(entry, root).pathname);
-    assert(root.protocol === 'https:' && invite.origin === root.origin && pages.includes(invite.pathname)
-      && invite.searchParams.get('join') && [...invite.searchParams.keys()].every(key => key === 'join'), '需要本站测试房间的公开邀请链接');
-    const browser = await launchBrowser(chromium, false, args.channel);
-    try {
-      ctx = await browser.newContext();
-      const page = await ctx.newPage();
-      page.on('console', m => {
-        if (m.type() === 'error' && m.text().startsWith('PeerJS join timed out:')) log(m.text());
-      });
-      await page.goto(invite.href, { waitUntil: 'domcontentloaded' });
-      log('已打开公开站点，正在加入测试房间。');
-      await page.locator('#lobby-ready-btn').click({ timeout: 60000 });
-      log('客人已准备，等候房主开始。');
-      await page.waitForFunction(() => lockstepActive && gameStarted && tick > 40, undefined, { timeout: 90000 });
-      const seat = await page.evaluate(() => mySeat);
-      assert(seat > 0, '客人应占用独立席位');
-      await issueMove(page);
-      await assertHealthy(page, '开局');
-      await page.goto('about:blank');
-      await page.goto(invite.href, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(s => netConnected && lockstepActive && gameStarted && mySeat === s && tick > 40, seat, { timeout: 90000 });
-      const tickAfterJoin = await page.evaluate(() => tick);
-      await page.waitForFunction(t => tick > t + 60 && !gamePaused, tickAfterJoin);
-      await assertHealthy(page, '重连');
-      log('公开邀请已通过实际 WebRTC 开局，断线后回到原席位并继续对局。');
-    } finally { await browser.close(); }
-    return;
-  }
   const srv = await startServer('/index.html');
   base = 'http://127.0.0.1:' + srv.address().port;
   const browser = await launchBrowser(chromium, !!args.headed);
   ctx = await browser.newContext();
-  const attachSignaling = args.localSignal === '1' ? localSignaling() : null;
-  if (attachSignaling) await attachSignaling(ctx);
+  const attachSignaling = localSignaling(base);
+  await attachSignaling(ctx);
 
-  await scenario('invite: local host -> public classic URL -> guest joins and reconnects', async () => {
+  await scenario('invite: independent loopback origins -> classic guest joins and reconnects', async () => {
     const { host, joinUrl } = await hostGame('classic.html?view=2d');
     const guestContext = await browser.newContext();
     try {
-      if (attachSignaling) await attachSignaling(guestContext);
+      await attachSignaling(guestContext);
       const site = new URL(await host.evaluate(() => window.AOE_SITE_CONFIG.publicGameUrl));
       const invite = new URL(joinUrl);
       assert.equal(invite.origin + invite.pathname, new URL('classic.html', site).href);
       assert.deepEqual([...invite.searchParams.keys()], ['join']);
+      // Some published pages are HTTP, so navigator.clipboard may be absent.
+      await host.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+        document.addEventListener('copy', event => {
+          const box = document.getElementById('mp-link-box');
+          window.__copiedInvite = box.value.slice(box.selectionStart, box.selectionEnd);
+          event.preventDefault();
+        }, { once: true });
+      });
+      await host.locator('#mp-copy-link-btn').click();
+      assert.equal(await host.evaluate(() => window.__copiedInvite), joinUrl);
       const cases = await host.evaluate(() => [
         mpInvitePage('http://localhost:8765/index.html?host=private').href,
         mpInvitePage('https://10.example/game/index.html?view=3d#debug').href
@@ -196,10 +174,11 @@ async function assertChecksumsAgree(pages){
       assert.equal(new URL(cases[0]).search, '');
       assert.equal(cases[1], 'https://10.example/game/index.html');
 
-      // Serve the checked-out build at the invite's public origin, including its project subdirectory.
+      // Serve the checked-out build on the second loopback origin, including its project subdirectory.
       // The copied URL reaches the guest unchanged and its browser storage is independent of the host.
       await guestContext.route(site.href + '**', async route => {
         const url = new URL(route.request().url());
+        if (url.pathname === site.pathname + 'js/site-config.js') return route.fallback();
         const local = base + '/' + url.pathname.slice(site.pathname.length) + url.search;
         await route.fulfill({ response: await guestContext.request.get(local) });
       });
@@ -209,6 +188,7 @@ async function assertChecksumsAgree(pages){
       await guest.click('#lobby-ready-btn');
       await host.click('#lobby-start-btn');
       await waitMatchRunning(host); await waitMatchRunning(guest);
+      assert.equal(await guest.evaluate(() => netConn.peerConnection.getConfiguration().iceServers.length), 0);
       const resume = new URL(host.url());
       assert.equal(resume.origin + resume.pathname, base + '/classic.html');
       assert.equal(resume.searchParams.get('host'), invite.searchParams.get('join'));
@@ -218,6 +198,7 @@ async function assertChecksumsAgree(pages){
       guest = await newGamePage(joinUrl, guestContext);
       await waitMatchRunning(guest);
       assert.equal(await guest.evaluate(() => mySeat), seat);
+      assert.equal(await guest.evaluate(() => netConn.peerConnection.getConfiguration().iceServers.length), 0);
       await host.waitForFunction(() => !disconnectedPause);
       await assertHealthy(host, 'host'); await assertHealthy(guest, 'rejoined public guest');
     } finally { await guestContext.close(); await host.close(); }

@@ -572,6 +572,7 @@ let netRelay = null; // the TURN server in use, if any
 // A failed fetch is retried on the next connect.
 let netTurnFetch = null;
 function netFetchTurn(endpoint){
+  if (!multiplayerEnabled()) return Promise.resolve();
   if (!netTurnFetch) {
     netTurnFetch = fetch(endpoint)
       .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
@@ -590,10 +591,13 @@ function netFetchTurn(endpoint){
 // loses to boot on a slow device and leaves the host with no relay at all.
 function netTurnReady(){
   const endpoint = window.AOE_SITE_CONFIG?.turnEndpoint;
-  if (!endpoint) return Promise.resolve();
+  if (!multiplayerEnabled() || !endpoint) return Promise.resolve();
   return Promise.race([netFetchTurn(endpoint), new Promise(r => setTimeout(r, NET_TURN_WAIT_MS))]);
 }
-function netNewPeer(id){ return id ? new Peer(id, { config: NET_ICE }) : new Peer({ config: NET_ICE }); }
+function netNewPeer(id){
+  if (!multiplayerEnabled()) throw new Error('当前仅支持本地单机游戏');
+  return id ? new Peer(id, { config: NET_ICE }) : new Peer({ config: NET_ICE });
+}
 // Bumped by teardownNet: a session begun before a teardown never creates its
 // Peer after the TURN wait, or install an old connection after a new session starts.
 let netSessionEpoch = 0;
@@ -656,6 +660,7 @@ function netIceWhy(conn){
 // to release a dead session's id). The save-file re-host flow keeps the
 // non-strict fallback: a brand-new guest just uses whatever link is shown.
 function hostSession(desiredId, strict){
+  if (!multiplayerEnabled()) return Promise.reject(new Error('当前仅支持本地单机游戏'));
   const epoch = netSessionEpoch;
   if (typeof Peer !== 'undefined') netRole = 'host';
   return netTurnReady().then(() => new Promise((resolve, reject) => {
@@ -697,6 +702,7 @@ function hostSession(desiredId, strict){
 // Guest side: create our own Peer, then connect directly to the host's id
 // (obtained from the ?join= URL param — see autoJoinFromUrl in init.js).
 function joinSession(hostPeerId){
+  if (!multiplayerEnabled()) return Promise.reject(new Error('当前仅支持本地单机游戏'));
   let epoch = netSessionEpoch;
   if (typeof Peer !== 'undefined') netRole = 'guest';
   return netTurnReady().then(() => new Promise((resolve, reject) => {
