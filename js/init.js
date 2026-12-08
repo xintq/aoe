@@ -157,6 +157,7 @@ function startGame(difficulty){
   let menu=byId('tutorial');
   if(menu)menu.style.display='none';
   showMsg('当前难度：'+AI_LEVELS[aiDifficulty].name);
+  window.singlePlayerAutosave?.begin();
 }
 
 function applyAudioSettings(){
@@ -349,6 +350,7 @@ function updateUiSwitchVisibility(){
   // audiences) — it disappears on Options / Resume / in-game / any MP panel.
   let disc = byId('menu-disclaimer');
   if (disc) disc.style.display = preGame ? '' : 'none';
+  window.singlePlayerAutosave?.updateButton();
 }
 function menuPanelIsMain(){
   return ['menu-panel-options', 'menu-panel-setup', 'menu-panel-learn'].every(id => { let p = byId(id); return !p || p.style.display === 'none'; });
@@ -693,6 +695,28 @@ function copyMpLink(){
   }
 }
 
+// A loopback or LAN address in a QR code points at the guest's device or another private network.
+// Public self-hosted copies share their own build. Only the guest invite needs the public fallback.
+function mpInvitePage(pageUrl = location.href, publicGameUrl = window.AOE_SITE_CONFIG?.publicGameUrl){
+  let url = new URL(pageUrl);
+  const host = url.hostname;
+  const isIPv4 = /^\d+\.\d+\.\d+\.\d+$/.test(host);
+  const localHost = (!host.includes('.') && !host.includes(':')) || host.endsWith('.localhost') || host.endsWith('.local')
+    || (isIPv4 && /^(?:127\.|0\.0\.0\.0$|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|169\.254\.)/.test(host))
+    || /^\[(?:::1\]|f[cd]|fe[89ab])/i.test(host);
+  if ((localHost || url.protocol === 'file:') && publicGameUrl) {
+    const classic = url.pathname.endsWith('/classic.html');
+    const site = new URL(publicGameUrl);
+    if (!['https:', 'http:'].includes(site.protocol)) throw new Error('公开游戏网址需要使用 HTTP 或 HTTPS');
+    site.pathname = site.pathname.replace(/\/(?:index|classic)\.html$/, '/').replace(/\/?$/, '/');
+    if (classic) site.pathname += 'classic.html';
+    url = site;
+  }
+  url.search = '';
+  url.hash = '';
+  return url;
+}
+
 // Captured the instant Host is clicked — a match already in progress at
 // that moment (gameStarted, not just-finished) means the user loaded a
 // save file first and wants to host FROM that state, not start fresh.
@@ -700,6 +724,13 @@ function copyMpLink(){
 let mpHostingFromExistingGame = false;
 
 function onHostClicked(){
+  let invite;
+  try { invite = mpInvitePage(); }
+  catch (err) {
+    console.warn('Invalid publicGameUrl:', err);
+    showMpStatus('公开邀请地址无效，请检查站点配置中的 publicGameUrl。');
+    return;
+  }
   mpHostingFromExistingGame = gameStarted && !gameOver && entities.length > 0;
   // Slot 1 becomes a (future) human guest the instant Host is clicked —
   // NOT when the guest connects — so the AI can't make irreversible
@@ -768,7 +799,8 @@ function onHostClicked(){
     // called from hostStartLockstepMatch / the save-resume path). Otherwise a
     // host refreshing during the LOBBY would boot straight into
     // enterHostResumeMode and try to auto-recover a match that never began.
-    let link = location.origin + location.pathname + '?join=' + encodeURIComponent(peerId);
+    invite.searchParams.set('join', peerId);
+    const link = invite.href;
     // The host waits here with just the shareable link/QR — the PRE-MATCH LOBBY
     // (js/lobby.js) only appears once a human guest actually connects (see
     // onNetConnectionOpen → hostEnterLobby). Remember the link so a guest
@@ -1213,7 +1245,9 @@ function attemptGuestJoin(){
   joinSession(window.__mpSession.hostPeerId).catch(err => {
     if (epoch !== netSessionEpoch || err.name === 'AbortError') return;
     console.error('Failed to join:', err);
-    showMpStatus('连接失败，邀请链接可能无效或已过期。');
+    showMpStatus(err.type === 'peer-unavailable'
+      ? '找不到房间。请让房主确认房间仍然开放，并重新发送邀请链接。'
+      : '未能连接房主。请确认双方都已联网，或切换网络后重试。');
     if (retryBtn) retryBtn.style.display = '';
   });
 }
@@ -1516,6 +1550,7 @@ function toggleMenu(){
       localMenuOpen = true;
       recomputeGamePaused();
       showMenuPanel('main'); // the menu always opens on the main panel
+      window.singlePlayerAutosave?.checkpoint();
       let inMatch = entities.length > 0 && gameStarted;
       applyMenuMode((inMatch && !gameOver) ? 'ingame'
         : (gameOver && entities.length > 0) ? 'gameover' : 'prestart');
@@ -1658,6 +1693,7 @@ function gameLoop(){
     // restartGame). See Map (seeMap()) dismisses the banner to show the map.
     if (!window.gameOverMenuShown) {
       window.gameOverMenuShown = true;
+      window.singlePlayerAutosave?.finish();
       show('see-map-btn', true);
       if (window.scenarioGameOver) scenarioGameOver(iWon); // a lesson's Next/Try Again (js/scenario-ui.js)
     }

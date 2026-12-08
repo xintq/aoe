@@ -2713,6 +2713,8 @@ canvas {
 /* Main menu: one action per line (Play, Learn to Play, Load Game, Multiplayer), then Settings | Help.
    In a match the start row is Resume, then Pause | Save. */
 #start-row { flex-wrap: wrap; }
+#continue-autosave-btn { flex-direction: column; align-items: center; }
+#autosave-time { font-size: 0.8em; font-weight: normal; }
 #start-row > .menu-action-btn { flex: 1 1 100%; }
 #start-row > #pause-game-btn, #start-row > #save-game-btn { flex: 1 1 40%; }
 #load-mp-pair { flex-direction: column; }

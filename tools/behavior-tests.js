@@ -176,7 +176,7 @@ async function withPage(browser, port, entry, fn){
       netNewPeer = () => {
         const listeners = new Map();
         const peer = {
-          id: 'room-' + (peers.length + 1), destroyed: false,
+          id: 'room +/&' + (peers.length + 1), destroyed: false,
           on(event, handler){ listeners.set(event, handler); },
           emit(event){ listeners.get(event)?.(); },
           destroy(){ this.destroyed = true; this.emit('close'); },
@@ -196,6 +196,22 @@ async function withPage(browser, port, entry, fn){
       T.ok('cancel closes the pending peer', old.destroyed);
       T.ok('only the new room owns the connection and invite link',
         netPeer === current && !current.destroyed && new URL(lobbyShareLink).searchParams.get('join') === current.id);
+      T.ok('a loopback host offers the public game entry', new URL(lobbyShareLink).origin === new URL(window.AOE_SITE_CONFIG.publicGameUrl).origin);
+      return T;
+    })),
+
+    'optional-turn-endpoint': () => withPage(browser, port, '/index.html', p => p.evaluate(async () => {
+      const T = window.__T, calls = [];
+      window.AOE_SITE_CONFIG = { turnEndpoint: '' };
+      window.fetch = async endpoint => {
+        calls.push(endpoint);
+        return Response.json({ iceServers: [{ urls: 'turn:relay.example.test', username: 'test', credential: 'test' }] });
+      };
+      await netTurnReady();
+      T.ok('direct-only hosting does not request relay credentials', calls.length === 0 && NET_ICE.iceServers.length === 1);
+      window.AOE_SITE_CONFIG.turnEndpoint = 'https://config.example.test/ice';
+      await netTurnReady();
+      T.ok('the configured credential service supplies the TURN server', calls.join() === window.AOE_SITE_CONFIG.turnEndpoint && NET_ICE.iceServers[1].urls === 'turn:relay.example.test');
       return T;
     })),
 
@@ -1230,6 +1246,76 @@ async function withPage(browser, port, entry, fn){
       T.ok('omitting the seat count starts a two-player world after a larger one', NUM_TEAMS === 2 && resources.length === 2);
       return T;
     })),
+
+    'single-player-autosave': async () => {
+      const context = await browser.newContext();
+      try {
+      const page = await context.newPage();
+      const result = {pass: [], fail: []};
+      const check = (name, value) => (value ? result.pass : result.fail).push(name);
+      page.on('pageerror', e => result.fail.push(e.message));
+      await page.goto('http://127.0.0.1:' + port + '/index.html', {waitUntil:'domcontentloaded'});
+      const game = p => p.waitForFunction(() => gameStarted && tick > 2);
+      const saves = (p, corrupt = false) => p.evaluate(corrupt => new Promise((resolve, reject) => {
+        const open = indexedDB.open('age-of-epochs-autosaves');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('checkpoints', corrupt ? 'readwrite' : 'readonly');
+          const cursor = tx.objectStore('checkpoints').openCursor(null, 'prev'), gold = [];
+          cursor.onsuccess = () => {
+            const entry = cursor.result;
+            if (!entry) return;
+            gold.push(entry.value === null ? null : JSON.parse(entry.value).resources[0].gold);
+            if (corrupt && gold.length === 1) entry.update('truncated');
+            entry.continue();
+          };
+          tx.oncomplete = () => { db.close(); resolve(gold); };
+          tx.onabort = () => { db.close(); reject(tx.error); };
+        };
+      }), corrupt);
+      await page.locator('#start-game-btn').click();
+      await page.locator('#setup-start-btn').click();
+      await game(page);
+      await page.evaluate(() => { resources[0].gold = 777; });
+      await page.locator('#menu-btn').click();
+      await page.locator('#resume-game-btn').click();
+      const before = await page.evaluate(() => tick);
+      await page.waitForFunction(t => tick > t, before);
+      await page.evaluate(() => { resources[0].gold = 888; });
+      await page.reload({waitUntil:'domcontentloaded'});
+      const resume = p => p.locator('#continue-autosave-btn');
+      await resume(page).waitFor();
+      const history = await saves(page, true);
+      check('refresh commits the latest tick and keeps one older checkpoint', history.join() === '888,777');
+      check('the main menu shows the checkpoint time', !!await page.locator('#autosave-time').textContent());
+      await resume(page).click();
+      await game(page);
+      check('a broken newest checkpoint falls back to the previous one', await page.evaluate(() => resources[0].gold === 777));
+      check('recovery leaves two readable snapshots', (await saves(page)).join() === '777,777');
+      await page.evaluate(() => { resources[0].gold = 444; });
+      await page.locator('#menu-btn').click();
+
+      const classic = await page.context().newPage();
+      try {
+        classic.on('pageerror', e => result.fail.push(e.message));
+        await classic.goto('http://127.0.0.1:' + port + '/classic.html', {waitUntil:'domcontentloaded'});
+        await resume(classic).click(); await game(classic);
+        check('the classic menu resumes the standard interface checkpoint', await classic.evaluate(() => resources[0].gold === 444));
+        await classic.evaluate(() => { resources[0].gold = 555; });
+        await classic.locator('#menu-btn').click();
+        await page.locator('#resume-game-btn').click();
+        await page.evaluate(() => { resources[0].gold = 999; });
+        await page.locator('#menu-btn').click();
+        check('an older running tab cannot replace the resumed match', (await saves(classic))[0] === 555);
+        await classic.evaluate(() => { gameOver = true; won = true; });
+        await classic.locator('#see-map-btn').waitFor();
+        await page.reload({waitUntil:'domcontentloaded'});
+        check('a completed match stays completed after a stale tab reloads', (await saves(page))[0] === null && !await resume(page).isVisible());
+      } finally { await classic.close(); }
+      return result;
+      } finally { await context.close(); }
+    },
 
     'learn-save-identity': () => withPage(browser, port, '/index.html', p => p.evaluate(async () => {
       const T = window.__T;

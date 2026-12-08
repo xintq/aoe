@@ -13,4 +13,13 @@
 (function(){
   var btn = byId('start-game-btn');
   if (btn) { btn.disabled = false; btn.textContent = '开始游戏'; }
+  const endpoint = window.AOE_SITE_CONFIG?.goatCounterEndpoint;
+  if (endpoint) {
+    const counter = document.createElement('script');
+    counter.async = true;
+    counter.src = 'https://gc.zgo.at/count.js';
+    counter.dataset.goatcounter = endpoint;
+    counter.referrerPolicy = 'no-referrer';
+    document.head.appendChild(counter);
+  }
 })();

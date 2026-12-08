@@ -50,7 +50,8 @@ function startServer(defaultPath) {
   });
 }
 
-async function launchBrowser(chromium, headed) {
+async function launchBrowser(chromium, headed, channel) {
+  if (channel) return chromium.launch({ channel, headless: !headed });
   const attempts = [{ channel: 'chrome' }, { channel: 'chromium' }, {}];
   let lastErr;
   for (const opts of attempts) {

@@ -554,6 +554,7 @@ function applySavedGame(data, opts){
       if (window.enterDefaultView) window.enterDefaultView(); // the player's 2D/3D choice (js/pov3d.js)
       if (window.showMsg) showMsg('存档已载入');
     }
+    if (!opts?.fromAutosave) window.singlePlayerAutosave?.begin(data.wasMultiplayerGame);
     return true;
   } catch (err) {
     console.error('Load failed:', err);

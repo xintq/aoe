@@ -1,0 +1,54 @@
+name: 游戏回归测试
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    name: 游戏行为、界面与模拟一致性
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - name: 安装测试依赖
+        working-directory: tools
+        run: npm ci --no-audit --no-fund
+      - name: 运行回归测试
+        run: bash tools/run-tests.sh
+      - name: 验证跨设备邀请和 WebRTC 重连
+        run: node tools/mp-tests.js localSignal=1 only=invite
+
+  windows-edge:
+    name: Windows Edge · ${{ matrix.scale }}×
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scale: [1.25, 1.5]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+      - name: 安装测试依赖
+        working-directory: tools
+        run: npm ci --no-audit --no-fund
+      - name: 检查 Edge 滚动、结算画面和界面交互
+        run: node tools/hud-tests.js channel=msedge scale=${{ matrix.scale }}

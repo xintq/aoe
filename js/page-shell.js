@@ -142,7 +142,7 @@ window.menuIcon = menuIcon;   // (lobby.js draws its buttons with it too: this f
 // A game sprite inline in the help text (the sheet's own icons: js/page-shell.js SPRITE_CELLS)
 function hi(key){ return '<span class="help-ico sprite-icon icon-' + key + '" aria-hidden="true"></span>'; }
 
-const DISCLAIMER_HTML = `本作是玩家自制的免费开源游戏，与微软、Xbox 游戏工作室、全效工作室及《帝国时代》系列无隶属关系。欢迎到 <a href="https://github.com/sokrypton/aoe" target="_blank" rel="noopener">GitHub</a> 反馈意见。`;
+const DISCLAIMER_HTML = `本作是玩家自制的免费开源游戏，与微软、Xbox 游戏工作室、全效工作室及《帝国时代》系列无隶属关系。<a href="https://github.com/xintq/aoe/issues" target="_blank" rel="noopener">反馈中文版问题</a>。`;
 
 // Desktop controls differ per skin: classic keeps the AoE2 left-select /
 // right-command contract; the mobile skin uses the TAP model on desktop
@@ -489,6 +489,7 @@ document.body.insertAdjacentHTML('afterbegin', `
     </div>
 
     <div class="menu-button-container" id="start-row">
+      <button type="button" class="menu-action-btn" id="continue-autosave-btn" style="display:none;">继续上次对局 <small id="autosave-time"></small></button>
       <button type="button" id="resume-game-btn" class="menu-action-btn" onclick="toggleMenu()" style="display: none;">
         继续游戏
       </button>

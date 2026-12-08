@@ -11,7 +11,7 @@
 //
 // Server + browser bootstrap mirror tools/screenshot-hud.js.
 
-const { ROOT, requireChromium, startServer, launchBrowser } = require('./lib/harness');
+const { ROOT, requireChromium, parseArgs, startServer, launchBrowser } = require('./lib/harness');
 const chromium = requireChromium();
 
 // Page-side test suite. Runs inside the loaded game; returns
@@ -1096,10 +1096,14 @@ function pageSuite() {
 (async () => {
   let srv, browser;
   try {
+    const args = parseArgs(process.argv.slice(2));
+    const scale = Number(args.scale || 1);
+    if (!Number.isFinite(scale) || scale <= 0) throw new Error('scale must be a positive number');
     srv = await startServer('/index.html');
     const base = 'http://127.0.0.1:' + srv.address().port;
-    browser = await launchBrowser(chromium);
-    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    browser = await launchBrowser(chromium, false, args.channel);
+    console.log(`HUD browser: ${args.channel || 'Chromium'} ${browser.version()}, display scale: ${scale * 100}%`);
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, deviceScaleFactor: scale });
     // Aux pages (classic.html) used to be opened bare, so a JS error there
     // passed the suite silently — only the index page below had listeners.
     const auxErrors = [];
@@ -1626,11 +1630,13 @@ function pageSuite() {
       assertEq(r.sel, 0, 'villagers that all fit deselect (assign and move on)');
     });
 
-    await tapT('game over: unchanged dimensions at 125% scaling do not clear the map canvases', async () => {
-      const scaled = await browser.newContext({ viewport: { width: 851, height: 733 }, deviceScaleFactor: 1.25, hasTouch: true });
+    const endScreenScale = args.scale ? scale : 1.25;
+    await tapT(`game over: unchanged dimensions at ${endScreenScale * 100}% scaling do not clear the map canvases`, async () => {
+      const scaled = await browser.newContext({ viewport: { width: 851, height: 733 }, deviceScaleFactor: endScreenScale, hasTouch: true });
       try {
         const p = await newAuxPage(scaled);
         await p.goto(base + '/index.html?autostart', { waitUntil: 'load' });
+        assertEq(await p.evaluate(() => devicePixelRatio), endScreenScale, 'the browser must expose the requested display scale');
         await p.evaluate(() => entities.filter(e => e.team === myTeam && (e.btype === 'TC' || e.utype === 'villager')).forEach(deleteOwnedEntity));
         await p.locator('#game-over-word').waitFor({ state: 'visible' });
         const resets = await p.evaluate(() => {

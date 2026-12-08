@@ -558,12 +558,8 @@ function denyGuestConn(conn, reason){
 }
 
 // ---- ICE: how two browsers find a route ----
-// STUN from two providers (one blocked still leaves the other), plus
-// Cloudflare TURN for pairs with no direct route (cellular, client-isolated
-// Wi-Fi, strict NAT). PeerJS's own default TURN hosts no longer resolve.
-// Credentials are minted by worker/ (aoe-turn). ?relay=1 forces relay-only on
-// that page (a debug switch; one side forcing it routes the whole link).
-const NET_TURN_ENDPOINT = 'https://aoe-turn.sokrypton.workers.dev/';
+// STUN discovers direct routes. Deployments can supply TURN credentials from worker/
+// for networks that need a relay. ?relay=1 forces a page to use that relay for testing.
 const NET_TURN_WAIT_MS = 5000;
 const NET_STUN = { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] };
 // One object shared by every Peer: PeerJS reads it at each negotiation, so
@@ -575,9 +571,9 @@ let netRelay = null; // the TURN server in use, if any
 // Fetched on the first connect, not at page load (solo play never needs it).
 // A failed fetch is retried on the next connect.
 let netTurnFetch = null;
-function netFetchTurn(){
+function netFetchTurn(endpoint){
   if (!netTurnFetch) {
-    netTurnFetch = fetch(NET_TURN_ENDPOINT)
+    netTurnFetch = fetch(endpoint)
       .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
       .then(data => {
         let servers = Array.isArray(data.iceServers) ? data.iceServers : data.iceServers ? [data.iceServers] : [];
@@ -593,7 +589,9 @@ function netFetchTurn(){
 // The wait is measured from the fetch, never from page load: a race from load
 // loses to boot on a slow device and leaves the host with no relay at all.
 function netTurnReady(){
-  return Promise.race([netFetchTurn(), new Promise(r => setTimeout(r, NET_TURN_WAIT_MS))]);
+  const endpoint = window.AOE_SITE_CONFIG?.turnEndpoint;
+  if (!endpoint) return Promise.resolve();
+  return Promise.race([netFetchTurn(endpoint), new Promise(r => setTimeout(r, NET_TURN_WAIT_MS))]);
 }
 function netNewPeer(id){ return id ? new Peer(id, { config: NET_ICE }) : new Peer({ config: NET_ICE }); }
 // Bumped by teardownNet: a session begun before a teardown never creates its

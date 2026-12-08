@@ -13,7 +13,7 @@ export default {
     if (allowed) cors['Access-Control-Allow-Origin'] = origin;
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
     if (!allowed) return new Response('forbidden', { status: 403, headers: cors });
-    if (!env.TURN_KEY_SECRET) return Response.json({ error: 'TURN_KEY_SECRET is not configured' }, { status: 500, headers: cors });
+    if (!env.TURN_KEY_ID || !env.TURN_KEY_SECRET) return Response.json({ error: 'TURN credentials are not configured' }, { status: 500, headers: cors });
 
     try {
       const res = await fetch(
