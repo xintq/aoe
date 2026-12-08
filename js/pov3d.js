@@ -2392,7 +2392,7 @@ gl_Position = projectionMatrix * mvPosition;`;
         if (c > popLast.c && src) {   // (through its own eyes the tree is at the lens: the score rises just ahead of the view instead)
           let at = [src.x + 0.5, 0.8, src.y + 0.5];
           if (eyeView()) { const d = camera.getWorldDirection(new THREE.Vector3()); at = camera.position.clone().addScaledVector(d, 0.9).add(new THREE.Vector3(0, 0.12, 0)).toArray(); }
-          popup(...at, '+' + (c - popLast.c) + ' ' + name, POP_COL[name] || '#fff'); }
+          popup(...at, '+' + (c - popLast.c) + ' ' + resourceLabel(name), POP_COL[name] || '#fff'); }
         else if (c === 0 && popLast.c > 0 && popLast.type) { let best = null, bd = 1.8;   // (banked: off the drop it went into)
           for (const b of entities) if (b.type === 'building' && b.team === e.team && b.complete && dropAccepts(b, popLast.type)) { const d = edgeDistToBuilding(e.x, e.y, b); if (d < bd) { bd = d; best = b; } }
           if (best) { const bc = centerOf(best), eye = eyeView(), d = camera.getWorldDirection(new THREE.Vector3()), up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -2402,7 +2402,7 @@ gl_Position = projectionMatrix * mvPosition;`;
             const a0 = eye ? camera.position.clone().addScaledVector(d, 0.5).addScaledVector(up, 0.1).toArray() : [e.x + 0.5, 0.7, e.y + 0.5];
             flying.push({ obj: o, age: 0, dur: 0.6, h: eye ? 0.1 : 0.35, yaw: -Math.atan2(bc.y - e.y - 0.5, bc.x - e.x - 0.5), a: a0, b: [bc.x, 0.22, bc.y] });
             const at = eye ? camera.position.clone().addScaledVector(d, 1.1).addScaledVector(up, 0.12).toArray() : [bc.x, 1.2, bc.y];   // (seen from its eyes: ahead of the view)
-            popup(...at, '+' + popLast.c + ' ' + popLast.type, POP_COL[popLast.type] || '#fff', true); } }
+            popup(...at, '+' + popLast.c + ' ' + resourceLabel(popLast.type), POP_COL[popLast.type] || '#fff', true); } }
       }
       popLast = { id: e.id, c, type: e.carryType || (popLast && popLast.type) };
     } else popLast = null;
@@ -3735,7 +3735,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     const d = (c, cr) => Math.hypot(pt[0] - c[0], pt[1] - c[1], pt[2] - c[2]) - cr - r;
     return Math.min(d([0, -6, 0], 4.6), d([0, -14, 0], 4));
   }
-  window.__povAnimCheck = () => {
+  window.__povAnimCheck = (format = (action, gap, phase) => action + ' min gap ' + gap + ' at t=' + phase) => {
     const out = [];
     for (const [k, fn] of Object.entries({ chop: chopPose, mine: minePose, build: buildPose, mow: mowPose })) {
       let worst = Infinity, at_ = 0;
@@ -3744,13 +3744,13 @@ gl_Position = projectionMatrix * mvPosition;`;
         const g = Math.min(bodyGap(p.hands[0], 1.3), bodyGap(p.hands[1], 1.3), bodyGap(head, 2.5));
         if (g < worst) { worst = g; at_ = i / 40; }
       }
-      out.push(k + ' min gap ' + worst.toFixed(2) + ' at t=' + at_.toFixed(2));
+      out.push(format(k, worst.toFixed(2), at_.toFixed(2)));
     }
     { let worst = Infinity, at_ = 0; // repair: one fist, choked up (the head 7.15px up the handle, the barrel ±3.75 along the face)
       for (let i = 0; i < 40; i++) { const p = repairPose(i / 40), L = Math.hypot(...p.dir), hd = [p.grip[0] + p.dir[0] / L * 7.15, p.grip[1] - p.dir[1] / L * 7.15, p.grip[2]];
         const g = Math.min(bodyGap(p.hands[1], 1.3), ...[-3.75, 0, 3.75].map(e => bodyGap([hd[0] + p.edge[0] * e, hd[1] - p.edge[1] * e, hd[2]], 2.2)));
         if (g < worst) { worst = g; at_ = i / 40; } }
-      out.push('repair min gap ' + worst.toFixed(2) + ' at t=' + at_.toFixed(2)); }
+      out.push(format('repair', worst.toFixed(2), at_.toFixed(2))); }
     return out.join('\n');
   };
   // ---- Military (foot): militia, spearman, archer ----
@@ -4114,7 +4114,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     // the prop builders (icons.html poses tech and resource icons from them): the game's own parts, nothing new
     kit: () => ({ mat, blob, tube, pole, ball, round, rock, boxAt, tool, sword, spear, bow, roundShield, kiteShield, bowSaw, knife, flag, pennant,
       load, arrowAt, drawnBow, quiver, barrowRig, horseKit, wallModel, wallArms, addHulls, own, V3, ax, ar, chh, HANDLE, TOOL_STEEL, STEEL, GOLD, MODELS }),
-    check: () => window.__povAnimCheck(),
+    check: format => window.__povAnimCheck(format),
     dispose: g => { disposeFaded(g); g.traverse(o => { if (o.geometry && o.geometry.userData.own) o.geometry.dispose(); }); },
     // A tree for the chop: the trunk pivots at its base so it can shake, the
     // crown sways on top of it (the game tree's design: a round trunk, puffs).
@@ -6644,7 +6644,7 @@ gl_Position = projectionMatrix * mvPosition;`;
       }
     }
     if (best) submitCommand({ kind: 'command', unitIds: [e.id], ...best });
-    else if (typeof showMsg === 'function') showMsg('Nothing to do here');
+    else if (typeof showMsg === 'function') showMsg('此处没有可执行的操作');
     lastMove = null;
   }
 
@@ -6897,7 +6897,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     btnClose.style.display = world ? 'none' : '';
     titleEl.textContent = e ? ((UNITS[e.utype] && UNITS[e.utype].name) || e.utype) : '';
     const touch = typeof isMobile !== 'undefined' && isMobile;
-    hintEl.textContent = mode === 'eye' ? 'W/S walk · A/D turn · click / Space swing · Esc release' : 'W/S walk · A/D turn · Space act · Esc release';
+    hintEl.textContent = mode === 'eye' ? 'W/S 移动 · A/D 转向 · 点击或按空格挥击 · Esc 退出' : 'W/S 移动 · A/D 转向 · 空格行动 · Esc 退出';
     hintEl.style.display = steering && !touch ? '' : 'none';
     joyEl.style.display = actEl.style.display = steering && touch ? '' : 'none';
   }
@@ -7489,10 +7489,10 @@ gl_Position = projectionMatrix * mvPosition;`;
     pip = document.createElement('div');
     pip.id = 'pov-pip';
     pip.innerHTML = '<div class="pov-bar"><span class="pov-title"></span>'
-      + '<span class="pov-btn" data-a="full" title="Switch between the 2D map and the 3D world view"></span>'
-      + '<span class="pov-btn" data-a="close" title="Close">✕</span></div>'
+      + '<span class="pov-btn" data-a="full" title="切换 2D 地图与 3D 视图"></span>'
+      + '<span class="pov-btn" data-a="close" title="关闭">✕</span></div>'
       + '<div class="pov-hint"></div>'
-      + '<div class="pov-joy"><i></i></div><div class="pov-act">ACT</div>';
+      + '<div class="pov-joy"><i></i></div><div class="pov-act">行动</div>';
     titleEl = pip.querySelector('.pov-title');
     const b = a => pip.querySelector(`[data-a="${a}"]`);
     btnFull = b('full'); btnClose = b('close');
@@ -7565,7 +7565,7 @@ gl_Position = projectionMatrix * mvPosition;`;
       raf = requestAnimationFrame(loop);
     }).catch(err => {
       console.error('POV 3D: three.js failed to load', err);
-      if (typeof showMsg === 'function') showMsg('3D view unavailable');
+      if (typeof showMsg === 'function') showMsg('无法使用 3D 视图');
       povClose();
     });
   }

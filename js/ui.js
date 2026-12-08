@@ -18,19 +18,19 @@ const SPRITE_UP_KEYS = new Set(Object.keys(window.SPRITE_CELLS).filter(k => k.st
 function wireMktCell(cell, dir, res){
   let price=marketPricesFor(myTeam)[res];
   let gold=dir==='buy'?price:Math.floor(price*marketSellRatio(myTeam)/100);
-  let resLabel=res.charAt(0).toUpperCase()+res.slice(1);
+  let resLabel=resourceLabel(res);
   cell.dataset.tipType='action';
-  cell.dataset.tipLabel=(dir==='buy'?'Buy 100 ':'Sell 100 ')+resLabel;
+  cell.dataset.tipLabel=(dir==='buy'?'买入 100 ':'卖出 100 ')+resLabel;
   cell.dataset.tipDesc=dir==='buy'
-    ?('Spend '+price+' gold to receive 100 '+resLabel+'. Buying raises its price.')
-    :('Sell 100 '+resLabel+' for '+gold+' gold. Selling lowers its price.');
+    ?('花费 '+price+' 黄金购买 100 '+resLabel+'。买入会推高价格。')
+    :('出售 100 '+resLabel+' 可获得 '+gold+' 黄金。卖出会降低价格。');
   // Feeds refreshActionAffordability: buying costs gold, selling costs a
   // full lot of the resource (same cost-key letters as BLDGS/UNITS costs).
   cell.dataset.cost=JSON.stringify(dir==='buy'?{g:price}:{[res[0]]:MARKET_LOT});
   cell.onclick=()=>{
     if(gameOver)return;
     if(cell.classList.contains('disabled')){
-      showMsg('Not enough resources!');
+      showMsg('资源不足！');
       if(window.playSound)playSound('error');
       return;
     }
@@ -48,7 +48,7 @@ function appendMktGridRows(act){
     row.className='mkt-grid-row';
     let lab=document.createElement('div');
     lab.className='mkt-lab';
-    lab.textContent=dir==='buy'?'Buy':'Sell';
+    lab.textContent=dir==='buy'?'买入':'卖出';
     row.appendChild(lab);
     ['food','wood','stone'].forEach(res=>{
       let cell=document.createElement('div');
@@ -70,7 +70,7 @@ function buildMktExchange(){
   const makeRow=(dir)=>{
     let row=document.createElement('div');row.className='mkt-row';
     let lab=document.createElement('div');lab.className='mkt-row-label';
-    lab.textContent=dir==='buy'?'Buy':'Sell';
+    lab.textContent=dir==='buy'?'买入':'卖出';
     row.appendChild(lab);
     RES.forEach(res=>{
       let cell=document.createElement('div');cell.className='mkt-cell';
@@ -105,7 +105,7 @@ function refreshMktPopup(mkt){
     document.body.appendChild(pop);
   }
   pop.style.display='';
-  pop.innerHTML=`<div id="mkt-popup-head"><span class="sprite-icon icon-MARKET" id="mkt-popup-ico"></span><span>Market</span><button type="button" id="mkt-popup-x">✕</button></div>`;
+  pop.innerHTML=`<div id="mkt-popup-head"><span class="sprite-icon icon-MARKET" id="mkt-popup-ico"></span><span>市场</span><button type="button" id="mkt-popup-x">✕</button></div>`;
   pop.querySelector('#mkt-popup-x').onclick=()=>{ window.__mktPopupHidden=true; pop.style.display='none'; };
   pop.appendChild(buildMktExchange());
   applyPopupPos(pop, 'mkt');   // re-apply a dragged position (innerHTML rebuilds every price tick)
@@ -149,16 +149,16 @@ function makePopupDraggable(pop, head, key){
 
 // ---- Formations + stances (js/commands.js FORMATIONS, set-formation / set-stance) ----
 const STANCE_BTNS=[
-  {stance:'aggressive', label:'Aggressive',   desc:'Attacks any enemy it sees and pursues.'},
-  {stance:'defensive',  label:'Defensive',    desc:'Attacks nearby enemies but returns to its post.'},
-  {stance:'standground',label:'Stand Ground', desc:'Holds position; attacks only what comes into range.'},
-  {stance:'passive',    label:'No Attack',    desc:'Never attacks or retaliates.'},
+  {stance:'aggressive', label:'进攻',   desc:'主动攻击并追击视野中的敌人。'},
+  {stance:'defensive',  label:'防守',    desc:'攻击附近敌人，随后返回原位。'},
+  {stance:'standground',label:'坚守原地', desc:'坚守原地，只攻击进入射程的敌人。'},
+  {stance:'passive',    label:'禁止攻击',    desc:'不主动攻击，遇袭时也不会反击。'},
 ];
 const FORMATION_BTNS=[
-  {key:'line',      label:'Line',      desc:'Ranks across the march: melee in front, archers behind, siege at the back.'},
-  {key:'staggered', label:'Staggered', desc:'A line with double the gaps: siege splash finds fewer.'},
-  {key:'box',       label:'Box',       desc:'Melee round the outside, archers and siege safe inside.'},
-  {key:'flank',     label:'Flank',     desc:'The line split in two, a gap between the halves.'},
+  {key:'line',      label:'横列',      desc:'队伍横向展开，近战在前，弓箭手居中，攻城器械在后。'},
+  {key:'staggered', label:'疏散', desc:'横向拉开双倍间距，减少被攻城器械同时击中的单位数。'},
+  {key:'box',       label:'方阵',       desc:'近战单位围成方阵，保护中间的弓箭手和攻城器械。'},
+  {key:'flank',     label:'两翼',     desc:'部队分成左右两翼，中间留出空隙。'},
 ];
 // The selection's formation when they all share one (unset is Line), else null.
 function commonFormation(sel){ let f=s=>s.formation||'line'; return sel.every(s=>f(s)===f(sel[0]))?f(sel[0]):null; }
@@ -180,7 +180,7 @@ function stanceBtn(sb, common, ids){
 }
 function formationBtn(fb, cf, ids){
   let btn=document.createElement('div');btn.className='act-btn'+(cf===fb.key?' stance-on':'');
-  btn.dataset.tipType='action'; btn.dataset.tipLabel=fb.label+' Formation'; btn.dataset.tipDesc=fb.desc;
+  btn.dataset.tipType='action'; btn.dataset.tipLabel=fb.label+'阵型'; btn.dataset.tipDesc=fb.desc;
   btn.innerHTML=`<div class="btn-emoji form-ico">${formationSVG(fb.key)}</div><div class="btn-label">${fb.label}</div>`;
   btn.onclick=()=>{ if(gameOver)return; submitCommand({kind:'set-formation',unitIds:ids,formation:fb.key}); };
   return btn;
@@ -196,7 +196,7 @@ function refreshFormPopup(){
   if(!pop){ pop=document.createElement('div'); pop.id='form-popup'; document.body.appendChild(pop); }
   pop.style.display='';
   let ids=sel.map(s=>s.id), cf=commonFormation(sel), st=s=>(s.order&&s.order.kind==='scout')?'auto':(s.stance||'aggressive'), cs=sel.every(s=>st(s)===st(sel[0]))?st(sel[0]):null;   // (auto-scouting: its own tile lit, no stance — the bar's posture rule)
-  pop.innerHTML=`<div class="form-popup-head"><span>Formation</span><button type="button" class="form-popup-x">✕</button></div><div class="form-row"></div>`+(stances?`<div class="form-popup-sub">Stance</div><div class="form-row"></div>`:'');
+  pop.innerHTML=`<div class="form-popup-head"><span>阵型</span><button type="button" class="form-popup-x">✕</button></div><div class="form-row"></div>`+(stances?`<div class="form-popup-sub">战斗姿态</div><div class="form-row"></div>`:'');
   pop.querySelector('.form-popup-x').onclick=()=>{ window.__formPopupOpen=false; updateUI(); };
   let rows=pop.querySelectorAll('.form-row');
   FORMATION_BTNS.forEach(fb=>rows[0].appendChild(formationBtn(fb, cf, ids)));
@@ -239,13 +239,13 @@ function appendGarrisonLoadBtn(act, container){
   // the return arrow (deselectAll clears settingGarrison), not this button.
   btn.className='act-btn'+(armed?' stance-on':'');
   btn.dataset.tipType='action';
-  btn.dataset.tipLabel='Garrison';
-  btn.dataset.tipDesc='Tap this, then tap units to send them inside for shelter (archers add arrows). Use Ungarrison to send them back out.';
-  btn.innerHTML=`<div class="btn-emoji sprite-icon icon-garrison-in"></div><div class="btn-label">Garrison</div>`;
+  btn.dataset.tipLabel='驻扎';
+  btn.dataset.tipDesc='点击此处，再点击要驻扎的单位。弓箭手驻扎后可增加射出的箭矢。点击“撤出”让单位离开。';
+  btn.innerHTML=`<div class="btn-emoji sprite-icon icon-garrison-in"></div><div class="btn-label">驻扎</div>`;
   btn.onclick=()=>{
     if(gameOver)return;
     window.settingGarrison = container.id; // arm (idempotent); stop via the return arrow
-    if(typeof showMsg==='function') showMsg('Tap units to garrison — press the return arrow when done');
+    if(typeof showMsg==='function') showMsg('点击要驻扎的单位，完成后按返回箭头');
     updateUI();
   };
   act.appendChild(btn);
@@ -257,9 +257,9 @@ function appendGarrisonEjectBtn(act, container){
   let btn=document.createElement('div');
   btn.className='act-btn';
   btn.dataset.tipType='action';
-  btn.dataset.tipLabel='Ungarrison';
-  btn.dataset.tipDesc='Send everyone inside back out.';
-  btn.innerHTML=`<div class="btn-emoji sprite-icon icon-garrison-out"></div><div class="btn-label">Ungarrison</div>`;
+  btn.dataset.tipLabel='撤出';
+  btn.dataset.tipDesc='让所有驻扎单位离开。';
+  btn.innerHTML=`<div class="btn-emoji sprite-icon icon-garrison-out"></div><div class="btn-label">撤出</div>`;
   btn.onclick=()=>{
     if(gameOver)return;
     submitCommand({kind:'eject-garrison', bldgId:container.id, all:true});
@@ -287,7 +287,7 @@ let isClassicUI = document.body.classList.contains('classic-ui');
 // card keep the compact emoji-only form (default).
 function unitStatChips(u, labeled){
   const chips = [];
-  const L = labeled ? {atk:'Attack ', range:'Range ', armor:'Armor ', speed:'Speed '} : {atk:'', range:'', armor:'', speed:''};
+  const L = labeled ? {atk:'攻击 ', range:'射程 ', armor:'护甲 ', speed:'速度 '} : {atk:'', range:'', armor:'', speed:''};
   if (u.atk > 0) chips.push(`⚔️ ${L.atk}${u.atk}`);
   if (u.range > 0) chips.push(`🏹 ${L.range}${u.range}`);
   if (u.armor && (u.armor.m > 0 || u.armor.p > 0)) chips.push(`🛡️ ${L.armor}${u.armor.m}/${u.armor.p}`);
@@ -371,7 +371,7 @@ function refreshDragonTimer(){
   const d = gameStarted ? myDragon() : null, key = d ? dragonRideSeconds(d) : -1;
   if (el._key === key) return; el._key = key;
   el.style.display = d ? '' : 'none'; if (!d) return;
-  byId('dragon-timer-text').textContent = 'Dragon  ' + Math.floor(key / 60) + ':' + String(key % 60).padStart(2, '0');
+  byId('dragon-timer-text').textContent = '巨龙  ' + Math.floor(key / 60) + ':' + String(key % 60).padStart(2, '0');
   byId('dragon-timer-fill').style.width = Math.min(100, d.rideLeft / DRAGON_RIDE * 100) + '%';
   el.classList.toggle('ending', key <= 10);
 }
@@ -384,8 +384,8 @@ function refreshViewBtn(){
   btn._to = to;
   btn.style.display = on ? 'flex' : 'none';
   btn.firstChild.textContent = to;
-  btn.dataset.tipLabel = 'Switch to ' + to;
-  btn.dataset.tipDesc = to === '3D' ? 'See the world in 3D.' : 'Return to the 2D map.';
+  btn.dataset.tipLabel = '切换至 ' + to;
+  btn.dataset.tipDesc = to === '3D' ? '以 3D 视角查看战场。' : '返回 2D 地图。';
 }
 function setPortraitIcon(port, key, fallbackEmoji){
   [...port.classList].filter(c=>c==='sprite-icon'||c.startsWith('icon-')).forEach(c=>port.classList.remove(c));
@@ -422,7 +422,7 @@ function refreshSelOwner(){
   let nm = document.createElement('b'); nm.textContent = teamName(t);
   name.append(sw, nm);
   let rel = document.createElement('div'); rel.className = 'so-rel ' + (sameSide(t, myTeam) ? 'ally' : 'enemy');
-  rel.textContent = (isPlayerTeam(myTeam) ? (sameSide(t, myTeam) ? 'Ally' : 'Enemy') : 'Player') + (seatHasPerson(t) ? '' : ' · AI');
+  rel.textContent = (isPlayerTeam(myTeam) ? (sameSide(t, myTeam) ? '盟友' : '敌人') : '玩家') + (seatHasPerson(t) ? '' : ' · 电脑');
   el.append(name, rel);
 }
 
@@ -481,7 +481,7 @@ function refreshPlayerList(){
   plKey = key;
   box.classList.toggle('collapsed', !open);
   document.body.classList.toggle('pl-open', open);
-  byId('pl-title').textContent = open ? 'Players' : 'Players ' + NUM_TEAMS;
+  byId('pl-title').textContent = open ? '玩家' : '玩家 ' + NUM_TEAMS;
   let body = byId('pl-body'); body.textContent = '';
   if (!open) return;
   const cell = (cls, text) => { let s = document.createElement('span'); s.className = cls; if (text !== undefined) s.textContent = text; return s; };
@@ -492,7 +492,7 @@ function refreshPlayerList(){
       + (last >= 0 && allianceOf(t) !== last ? ' gap' : '');
     last = allianceOf(t);
     let sw = cell('pl-sw'); sw.style.background = teamColor(t);
-    let tag = away.includes(t) ? 'away' : !seatHasPerson(t) ? 'AI' : '';
+    let tag = away.includes(t) ? '离线' : !seatHasPerson(t) ? '电脑' : '';
     row.append(sw, cell('pl-side', sides.indexOf(allianceOf(t)) + 1), cell('pl-name', teamName(t)));
     if (tag) row.append(cell('pl-tag', tag));
     row.append(cell('pl-age', PL_AGE_MARK[teamAge ? teamAge[t] : 0]), cell('pl-score', scores[t]));
@@ -756,11 +756,11 @@ function updateUI(){
     let crest = ageEl.parentElement.querySelector('.res-icon');
     if (crest) crest.className = 'res-icon sprite-icon icon-age-' + AGES[teamAge[myTeam]].key;
     ageEl.textContent = myAgeUpBldg
-      ? `→ ${AGES[myAgeUpBldg.research.target].name.replace(' Age','')}…`
-      : AGES[teamAge[myTeam]].name.replace(' Age','');
+      ? `→ ${AGES[myAgeUpBldg.research.target].name.replace('时代','')}…`
+      : AGES[teamAge[myTeam]].name.replace('时代','');
     ageEl.parentElement.title = myAgeUpBldg
-      ? 'Advancing to the ' + AGES[myAgeUpBldg.research.target].name + ' — researching at the Town Center.'
-      : 'Your current age. Advance at the Town Center to unlock new units and buildings.';
+      ? '正在升级至' + AGES[myAgeUpBldg.research.target].name + '，城镇中心正在研究。'
+      : '当前时代。在城镇中心升级时代，可解锁新单位和建筑。';
   }
   
   let bellBtn = byId('bell-btn');
@@ -769,10 +769,10 @@ function updateUI(){
       bellBtn.style.display = 'flex';
       bellBtn.innerHTML = '<span class="btn-emoji sprite-icon icon-bell"></span>';
       bellBtn.classList.toggle('bell-active', myBellActive());
-      bellBtn.dataset.tipLabel = 'Town Bell';
+      bellBtn.dataset.tipLabel = '城镇警钟';
       bellBtn.dataset.tipDesc = myBellActive()
-        ? 'Bell is ringing — villagers are hiding in Town Centers and towers. Click to sound the all clear.'
-        : 'Ring the town bell: all villagers run to garrison in the nearest Town Center or tower.';
+        ? '警钟已响，村民正在城镇中心和瞭望塔中避难。点击解除警报。'
+        : '敲响警钟，让所有村民前往最近的城镇中心或瞭望塔避难。';
     } else {
       bellBtn.style.display = 'none';
     }
@@ -789,8 +789,8 @@ function updateUI(){
     if (show) {
       if (!eyeBtn.firstChild) eyeBtn.innerHTML = '<span class="btn-emoji">' + EYE_SVG + '</span>';
       eyeBtn.classList.toggle('eye-on', inEyes!=null);
-      eyeBtn.dataset.tipLabel = 'Character mode';
-      eyeBtn.dataset.tipDesc = inEyes!=null ? 'Leave character mode and return to the map (Esc).' : 'Follow the selected unit in 3D from right behind it — steer your own with W/A/S/D, zoom in for its eyes.';
+      eyeBtn.dataset.tipLabel = '角色模式';
+      eyeBtn.dataset.tipDesc = inEyes!=null ? '退出角色模式并返回地图（Esc）。' : '从背后以 3D 视角跟随选中的单位。用 W/A/S/D 操控己方单位，拉近视角可切换至第一人称。';
     }
   }
 
@@ -800,8 +800,8 @@ function updateUI(){
       idleBtn.style.display = 'flex';
       idleBtn.innerHTML = `<span class="btn-emoji sprite-icon icon-idle"></span><div class="idle-badge">${currentIdleCount}</div>`;
       idleBtn.classList.add('idle-active');
-      idleBtn.dataset.tipLabel = 'Idle Villager';
-      idleBtn.dataset.tipDesc = `${currentIdleCount} villager${currentIdleCount>1?'s are':' is'} idle. Click to select and cycle through them; double-click for all of them.`;
+      idleBtn.dataset.tipLabel = '空闲村民';
+      idleBtn.dataset.tipDesc = `有 ${currentIdleCount} 名空闲村民。单击依次选择，双击选中全部。`;
     } else {
       idleBtn.style.display = 'none';
       idleBtn.classList.remove('idle-active');
@@ -892,11 +892,11 @@ function updateUI(){
     // Selecting, commanding and placing are all ACTIONS — with no mode armed
     // the arrow UNDOES the last one (restore the previous selection, walk the
     // units back, or cancel the foundation) instead of merely deselecting.
-    backBtn.dataset.tipLabel=undoReady?'Undo':'Back';
+    backBtn.dataset.tipLabel=undoReady?'撤销':'返回';
     backBtn.dataset.tipDesc=undoReady
-      ? 'Undo the last action: restore the previous selection, send units back where they were, or cancel the foundation just placed.'
-      : 'Go back one step: cancel placement or targeting, leave a submenu, or deselect.';
-    backBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-back"></div>`+(undoReady?`<div class="btn-label">Undo</div>`:``);
+      ? '撤销上一步操作，恢复之前的选择、让单位返回原位或取消刚放置的地基。'
+      : '返回上一步，可取消放置、取消指定目标、退出子菜单或取消选择。';
+    backBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-back"></div>`+(undoReady?`<div class="btn-label">撤销</div>`:``);
     backBtn.onclick=()=>{
       if(undoReady && window.undoLastAction) window.undoLastAction();
       else if(window.deselectAll) window.deselectAll();
@@ -912,12 +912,12 @@ function updateUI(){
       let bulkBtn=document.createElement('div');
       bulkBtn.className='act-btn framed';
       bulkBtn.dataset.tipType='action';
-      bulkBtn.dataset.tipLabel='Cancel Construction';
-      bulkBtn.dataset.tipDesc='Stop building all '+ids.length+' selected foundations and refund their full cost.';
-      bulkBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-cancel"></div><div class="btn-label">Cancel ×${ids.length}</div><span class="cost">full refund</span>`;
+      bulkBtn.dataset.tipLabel='取消建造';
+      bulkBtn.dataset.tipDesc='取消建造选中的 '+ids.length+' 处地基，退还全部费用。';
+      bulkBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-cancel"></div><div class="btn-label">取消 ×${ids.length}</div><span class="cost">全额退还</span>`;
       bulkBtn.onclick=()=>{
         requestDeleteOwned(ids);
-        if(netRole==='guest'&&typeof showMsg==='function')showMsg(ids.length+' foundations cancelled (refunded)');
+        if(netRole==='guest'&&typeof showMsg==='function')showMsg('已取消 '+ids.length+' 处地基，并退还费用');
         selected=[];
         updateUI();
       };
@@ -945,11 +945,9 @@ function updateUI(){
       Object.keys(cost).forEach(k=>{if(cost[k]<=0)delete cost[k];});
       let allGates=upg.every(s=>s.btype==='GATE');
       let allTowers=upg.every(s=>s.btype==='PTOWER');
-      let tipLabel=allTowers?'Upgrade to Watch Tower':(allGates?'Upgrade to Stone Gate':'Upgrade to Stone');
-      let tipDesc=(allTowers
-        ?'Rebuild the selected palisade tower'+(ids.length>1?'s':'')+' as '+(ids.length>1?'stone Watch Towers.':'a stone Watch Tower.')
-        :'Rebuild the selected palisade '+(allGates?'gate'+(ids.length>1?'s':''):'piece'+(ids.length>1?'s':''))+' in stone.')
-        +' Salvages the old piece (refund scales with HP); villagers build the new one.';
+      let tipLabel=allTowers?'升级为瞭望塔':(allGates?'升级为石门':'改建为石制');
+      let tipDesc = (allTowers ? '将选中的木塔改建为瞭望塔。' : allGates ? '将选中的木栅门改建为石门。' : '将选中的木栅工事改为石制。')
+        + '按剩余生命值回收部分建材，需派村民完成改建。';
       let upIcon=allTowers?iconKey('TOWER'):(allGates?'SGATE':'SWALL'); // age-suffixed WT- cell; no bare TOWER icon
       let upBtn=document.createElement('div');
       upBtn.className='act-btn'; // building icon has no baked frame → keep the button's own border
@@ -957,7 +955,7 @@ function updateUI(){
       upBtn.dataset.tipLabel=tipLabel;
       upBtn.dataset.tipDesc=tipDesc;
       upBtn.dataset.cost=JSON.stringify(cost);
-      upBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-${upIcon}"></div><div class="btn-label">${allTowers?'To Tower':'To Stone'}${ids.length>1?' ×'+ids.length:''}</div>${costChips(cost)}`;
+      upBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-${upIcon}"></div><div class="btn-label">${allTowers?'升级瞭望塔':'改为石制'}${ids.length>1?' ×'+ids.length:''}</div>${costChips(cost)}`;
       upBtn.onclick=()=>{
         submitCommand({kind:'upgrade-walls',unitIds:ids});
       };
@@ -976,15 +974,15 @@ function updateUI(){
       // plain .act-btn wooden border is what gives them the same framed look.
       lockBtn.className='act-btn';
       lockBtn.dataset.tipType='action';
-      lockBtn.dataset.tipLabel=wantLock?'Lock Gate':'Unlock Gate';
+      lockBtn.dataset.tipLabel=wantLock?'锁定城门':'解锁城门';
       lockBtn.dataset.tipDesc=wantLock
-        ?'Seal the gate so nothing passes, including allies. Shuts a raider out.'
-        :'Reopen the gate so your units and allies pass through again.';
+        ?'锁定城门，阻止所有单位通行，包括友军。'
+        :'解锁城门，恢复己方和盟友通行。';
       // Icon shows current STATE (not the action): an OPEN padlock while the
       // gate is unlocked, a CLOSED padlock while it's locked. The label still
       // names the action (Lock/Unlock). wantLock is true when a gate is
       // currently OPEN, so the icon is the opposite of the action.
-      lockBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-gate-${wantLock?'unlock':'lock'}"></div><div class="btn-label">${wantLock?'Lock':'Unlock'}${gateIds.length>1?' ×'+gateIds.length:''}</div>`;
+      lockBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-gate-${wantLock?'unlock':'lock'}"></div><div class="btn-label">${wantLock?'锁定':'解锁'}${gateIds.length>1?' ×'+gateIds.length:''}</div>`;
       lockBtn.onclick=()=>{
         submitCommand({kind:'gate-lock',bldgIds:gateIds,locked:wantLock});
       };
@@ -1011,15 +1009,15 @@ function updateUI(){
     // Mobile (index.html): the trophy/skull icon alone carries the outcome —
     // no text rows next to it. Classic keeps the AoE2-style worded card.
     let modern = !isClassicUI;
-    byId('sel-name').textContent = modern ? '' : (iWon?'VICTORY!':'DEFEAT!');
-    byId('sel-details').textContent = modern ? '' : ((window.scenarioEndLine && scenarioEndLine(iWon)) || (iWon?'You destroyed the enemy Town Center!':'Your Town Center was destroyed!'));
+    byId('sel-name').textContent = modern ? '' : (iWon?'胜利！':'战败！');
+    byId('sel-details').textContent = modern ? '' : ((window.scenarioEndLine && scenarioEndLine(iWon)) || (iWon?'你摧毁了敌方的城镇中心！':'你的城镇中心已被摧毁！'));
     return;
   }
   if(!gameStarted){
     if (port) { setPortraitIcon(port, 'logo', '⚔️'); port.classList.remove('cam-locked'); }
     setSelHp('');
-    byId('sel-name').textContent='Choose Difficulty';
-    byId('sel-details').textContent='Select Easy, Medium, or Hard to begin';
+    byId('sel-name').textContent='选择难度';
+    byId('sel-details').textContent='请选择简单、中等或困难，开始游戏。';
     return;
   }
 
@@ -1039,12 +1037,12 @@ function updateUI(){
       // Desktop card reveals these beside the crest (single-sel); narrow widths
       // keep the crest alone (#sel-stats hidden). Age name + advancing status.
       byId('sel-name').textContent = AGES[crestIdx].name;
-      byId('sel-details').textContent = myAgeUpBldg ? 'Advancing…' : '';
+      byId('sel-details').textContent = myAgeUpBldg ? '正在升级时代……' : '';
       return;
     }
     if (port) { setPortraitIcon(port, 'logo', '⚔️'); port.classList.remove('cam-locked'); }
-    byId('sel-name').textContent='Age of Epochs';
-    byId('sel-details').textContent='Select a unit or building';
+    byId('sel-name').textContent='纪元时代';
+    byId('sel-details').textContent='请选择单位或建筑';
     return;
   }
   let e=selected[0];
@@ -1071,7 +1069,7 @@ function updateUI(){
       // the "HP: x/y" text + thin bar in the details column.
       let hpBlock = isClassicUI
         ? `<div class="hp-bar-bg"><div class="hp-bar-fill" style="width: ${hpPct}%; background-color: ${hpColor};"></div></div><div class="hp-num">${Math.ceil(e.hp)}/${e.maxHp}</div>`
-        : `HP: ${Math.ceil(e.hp)}/${e.maxHp}<div class="hp-bar-bg"><div class="hp-bar-fill" style="width: ${hpPct}%; background-color: ${hpColor};"></div></div>`;
+        : `生命值：${Math.ceil(e.hp)}/${e.maxHp}<div class="hp-bar-bg"><div class="hp-bar-fill" style="width: ${hpPct}%; background-color: ${hpColor};"></div></div>`;
       setSelHp(isClassicUI ? hpBlock : '');
       det = isClassicUI ? '' : hpBlock;
 
@@ -1079,14 +1077,14 @@ function updateUI(){
       if(arrows) {
         // Classic spells the stats out, one recessed chip per stat. (The barracks' guard: melee, in its yard.)
         let aChips = isClassicUI
-          ? [`⚔️ Attack ${arrows.atk}`, arrows.guard ? `🔱 Yard guard` : `🏹 Range ${arrows.range}`]
-          : [`⚔️ ${arrows.atk}`, arrows.guard ? `🔱 Yard` : `🏹 ${arrows.range}`];
+          ? [`⚔️ 攻击 ${arrows.atk}`, arrows.guard ? `🔱 营地守卫` : `🏹 射程 ${arrows.range}`]
+          : [`⚔️ ${arrows.atk}`, arrows.guard ? `🔱 守卫` : `🏹 ${arrows.range}`];
         det += `<div class="det-stats"><span class="sel-combat-stats">${aChips.map(c=>`<span class="stat-chip">${c}</span>`).join('')}</span></div>`;
       }
       // The TC card skips the garrison line — its count already shows on the
       // building itself (the number by the flag) and in the garrison grid.
       if((e.type!=='building'||e.complete) && garrisonCap(e) > 0 && e.btype !== 'TC') {
-        det += `<div class="det-row">Garrison: ${garrisonCount(e)}/${garrisonCap(e)}${garrisonCount(e)>0?' (+'+Math.min(garrisonCount(e),5)+' arrows)':''}</div>`;
+        det += `<div class="det-row">驻扎：${garrisonCount(e)}/${garrisonCap(e)}${garrisonCount(e)>0?'（+'+Math.min(garrisonCount(e),5)+' 支箭）':''}</div>`;
       }
       // (No "Building: X%" row while under construction — the cyan HP bar
       // above carries the progress, matching the in-world bar.)
@@ -1096,17 +1094,17 @@ function updateUI(){
         // the narrow portrait card these text rows read as extra grey bars
         // under the HP bar. Camp dropoffs keep their line for now.
         if(b.drop && e.btype !== 'MILL' && !b.pop) {
-          det+=`<div class="det-row">Dropoff: ${b.drop}</div>`;
+          det+=`<div class="det-row">可存放：${b.drop.split(',').map(resourceLabel).join('、')}</div>`;
         }
         else if(b.isFarm){
           if(e.exhausted){
-            det+=`<div class="det-row det-alert">EXHAUSTED</div>`;
+            det+=`<div class="det-row det-alert">已耗尽</div>`;
             if(e.buildProgress > 0) {
-              det+=`<div class="det-row">Reseeding: ${Math.floor(e.buildProgress/e.buildTime*100)}%</div>`;
+              det+=`<div class="det-row">正在补种：${Math.floor(e.buildProgress/e.buildTime*100)}%</div>`;
             }
           } else {
             let tr=map[e.y]&&map[e.y][e.x]?map[e.y][e.x].res:0;
-            det+=`<div class="det-row">Food remaining: ${tr}</div>`;
+            det+=`<div class="det-row">剩余食物：${tr}</div>`;
           }
         }
       }
@@ -1130,17 +1128,17 @@ function updateUI(){
         let cancelBuildBtn=document.createElement('div');
         cancelBuildBtn.className='act-btn framed';
         cancelBuildBtn.dataset.tipType='action';
-        cancelBuildBtn.dataset.tipLabel='Cancel Construction';
-        cancelBuildBtn.dataset.tipDesc='Stop building this and refund its full cost.';
+        cancelBuildBtn.dataset.tipLabel='取消建造';
+        cancelBuildBtn.dataset.tipDesc='取消建造，退还全部费用。';
         // Same anatomy as every other action button: sprite icon (the
         // icon-cancel red X) + label + cost line.
-        cancelBuildBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-cancel"></div><div class="btn-label">Cancel Build</div><span class="cost">full refund</span>`;
+        cancelBuildBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-cancel"></div><div class="btn-label">取消建造</div><span class="cost">全额退还</span>`;
         cancelBuildBtn.onclick=()=>{
           requestDeleteOwned([e.id]);
           // The guest's copy vanishes on the next sync (~65ms); give the
           // instant local feedback the host path gets from
           // deleteOwnedEntity's own showMsg.
-          if(netRole==='guest'&&typeof showMsg==='function')showMsg(b.name+' cancelled (refunded)');
+          if(netRole==='guest'&&typeof showMsg==='function')showMsg(b.name+'已取消，费用已退还');
           selected=[];
           updateUI();
         };
@@ -1182,10 +1180,10 @@ function updateUI(){
             :`<div class="btn-emoji">${u.icon||''}</div>`;
           // "Free" reuses the SAME cost-chip box (border/background) as a normal
           // cost, just with text instead of a resource icon+number.
-          btn.innerHTML=`${trainIcon}<div class="btn-label">${u.name}</div>${isFree?'<span class="cost cost-chips"><span class="cost-chip cost-free">Free</span></span>':costChips(effCost)}`;
+          btn.innerHTML=`${trainIcon}<div class="btn-label">${u.name}</div>${isFree?'<span class="cost cost-chips"><span class="cost-chip cost-free">免费</span></span>':costChips(effCost)}`;
           let queued=e.queue?e.queue.filter(q=>q===ut).length:0;
           if(queued>0){
-            btn.innerHTML+=`<div class="queue-count" title="${queued} queued">${queued}</div>`;
+            btn.innerHTML+=`<div class="queue-count" title="队列中有 ${queued} 个单位">${queued}</div>`;
           }
           if(e.queue&&e.queue.length>0&&e.queue[0]===ut){
             let pct=Math.floor(e.trainTick/trainDurationFor(e.team,ut)*100);
@@ -1205,23 +1203,23 @@ function updateUI(){
             cancelBtn.className='act-btn rally-btn rally-active';
             cancelBtn.id='rally-cancel-btn';
             cancelBtn.dataset.tipType='action';
-            cancelBtn.dataset.tipLabel='Cancel Rally';
-            cancelBtn.dataset.tipDesc='Click to stop setting the rally point.';
-            cancelBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-rally"></div><div class="btn-label">Tap map to<br>set rally</div>`;
-            cancelBtn.onclick=()=>{ window.settingRally=false; showMsg('Rally cancelled'); updateUI(); };
+            cancelBtn.dataset.tipLabel='取消设置集结点';
+            cancelBtn.dataset.tipDesc='点击结束集结点设置。';
+            cancelBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-rally"></div><div class="btn-label">点击地图<br>设置集结点</div>`;
+            cancelBtn.onclick=()=>{ window.settingRally=false; showMsg('已取消设置集结点'); updateUI(); };
             act.appendChild(cancelBtn);
           } else {
             let rallyBtn=document.createElement('div');
             rallyBtn.className='act-btn rally-btn';
             rallyBtn.id='rally-set-btn';
             rallyBtn.dataset.tipType='action';
-            rallyBtn.dataset.tipLabel='Set Rally Point';
-            rallyBtn.dataset.tipDesc='New units walk to the rally point after training.';
-            rallyBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-rally"></div><div class="btn-label">Set Rally</div>`;
+            rallyBtn.dataset.tipLabel='设置集结点';
+            rallyBtn.dataset.tipDesc='新训练的单位会自动前往集结点。';
+            rallyBtn.innerHTML=`<div class="btn-emoji sprite-icon icon-rally"></div><div class="btn-label">集结点</div>`;
             rallyBtn.onclick=()=>{
               if(gameOver)return;
               window.settingRally=true;
-              showMsg('Tap the map to set rally point');
+              showMsg('点击地图设置集结点');
               updateUI();
             };
             act.appendChild(rallyBtn);
@@ -1243,8 +1241,8 @@ function updateUI(){
             let slot = document.createElement('div');
             slot.className = 'queue-slot' + (idx === 0 ? ' training-active' : '');
             slot.dataset.tipType = 'action';
-            slot.dataset.tipLabel = 'Queued: ' + (u ? u.name : ut);
-            slot.dataset.tipDesc = 'Click to cancel and refund.';
+            slot.dataset.tipLabel = '队列：' + (u ? u.name : ut);
+            slot.dataset.tipDesc = '点击取消并退还费用。';
             let icon = SPRITE_ICON_KEYS.has(iconKey(ut))
               ? `<div class="btn-emoji sprite-icon icon-${iconKey(ut)}"></div>`
               : `<div class="btn-emoji">${u && u.icon || ''}</div>`;
@@ -1318,16 +1316,16 @@ function updateUI(){
             if(r&&typeof r.target==='number'){
               addItem({ id:'advance-progress-btn', state:'progress', cost:AGES[r.target].cost,
                 icon:`<div class="btn-emoji sprite-icon icon-age-${AGES[r.target].key}"></div>`,
-                tipLabel:'Researching '+AGES[r.target].name,
-                tipDesc:'Advancing to the next Age — villager training paused.'+(isClassicUI?' Click to cancel and refund.':'') });
+                tipLabel:'正在研究'+AGES[r.target].name,
+                tipDesc:'正在升级时代，村民训练已暂停。'+(isClassicUI?'点击取消并退还费用。':'') });
             } else {
               addItem({ state:r?'busy':'ready', target:'age', cost:next.cost,
                 icon:`<div class="btn-emoji sprite-icon icon-age-${next.key}"></div>`,
-                tipLabel:'Advance to '+next.name,
+                tipLabel:'升级至'+next.name,
                 tipDesc:(teamAge[myTeam]===0
-                  ? 'Unlocks spearmen, archers, scouts, watch towers, and stone walls.'
-                  : 'Unlocks the knight and Castle-age technologies.')
-                  +' The Town Center pauses villager training while researching.' });
+                  ? '解锁长矛兵、弓箭手、侦察骑兵、瞭望塔和石墙。'
+                  : '解锁骑士和城堡时代科技。')
+                  +'升级期间，城镇中心暂停训练村民。' });
             }
           }
           techs.forEach(k=>{
@@ -1347,16 +1345,16 @@ function updateUI(){
         // matching the train buttons rather than the framed action glyphs.
         let btn=document.createElement('div');btn.className='act-btn';
         btn.dataset.tipType='action';
-        btn.dataset.tipLabel='Prepay Farm Reseed';
-        btn.dataset.tipDesc=`Pre-pays ${FARM_RESEED_COST.w} Wood to auto-reseed an exhausted farm. Queued reseeds are used first.`;
+        btn.dataset.tipLabel='预付补种';
+        btn.dataset.tipDesc=`预付 ${FARM_RESEED_COST.w} 木材，农田耗尽时自动补种。优先使用已预付的次数。`;
         btn.dataset.tipCost=JSON.stringify(FARM_RESEED_COST);
         btn.dataset.cost=JSON.stringify(FARM_RESEED_COST);
-        btn.innerHTML=`<div class="btn-emoji sprite-icon icon-reseed"></div><div class="btn-label">Prepay Reseed</div>${costChips(FARM_RESEED_COST)}`;
+        btn.innerHTML=`<div class="btn-emoji sprite-icon icon-reseed"></div><div class="btn-label">预付补种</div>${costChips(FARM_RESEED_COST)}`;
         // Banked reseeds use the SAME queue language as unit training: index
         // shows a count badge on the button; classic shows one cancellable
         // slot per reseed in the #sel-queue lane (click to refund its wood),
         // exactly like the training queue.
-        if(!isClassicUI && prepaid>0)btn.innerHTML+=`<div class="queue-count queue-count-static" title="${prepaid} reseed${prepaid>1?'s':''} prepaid">${prepaid}</div>`;
+        if(!isClassicUI && prepaid>0)btn.innerHTML+=`<div class="queue-count queue-count-static" title="已预付 ${prepaid} 次补种">${prepaid}</div>`;
         btn.onclick=()=>prepayFarm();
         act.appendChild(btn);
         if(isClassicUI && prepaid>0){
@@ -1366,8 +1364,8 @@ function updateUI(){
             let slot=document.createElement('div');
             slot.className='queue-slot'; // no training-active/veil — reseeds are instant banked credits
             slot.dataset.tipType='action';
-            slot.dataset.tipLabel='Prepaid reseed';
-            slot.dataset.tipDesc=`Click to cancel and refund ${FARM_RESEED_COST.w} Wood.`;
+            slot.dataset.tipLabel='已预付补种';
+            slot.dataset.tipDesc=`点击取消，退还 ${FARM_RESEED_COST.w} 木材。`;
             slot.innerHTML=`<div class="btn-emoji sprite-icon icon-reseed"></div><div class="queue-x">✕</div>`;
             slot.onclick=()=>cancelReseed();
             strip.appendChild(slot);
@@ -1379,11 +1377,11 @@ function updateUI(){
       if(b.isFarm && e.exhausted) {
         let btn=document.createElement('div');btn.className='act-btn'; // reseed icon has no baked frame → keep the button border
         btn.dataset.tipType='action';
-        btn.dataset.tipLabel='Reactivate Farm';
-        btn.dataset.tipDesc=`Spends ${FARM_RESEED_COST.w} Wood to restore this exhausted farm to full capacity (${BLDGS.FARM.food} Food).`;
+        btn.dataset.tipLabel='重新耕种';
+        btn.dataset.tipDesc=`花费 ${FARM_RESEED_COST.w} 木材补种，使这块农田恢复至 ${farmFoodFor(e.team)} 食物。`;
         btn.dataset.tipCost=JSON.stringify(FARM_RESEED_COST);
         btn.dataset.cost=JSON.stringify(FARM_RESEED_COST);
-        btn.innerHTML=`<div class="btn-emoji sprite-icon icon-reseed"></div><div class="btn-label">Reactivate</div>${costChips(FARM_RESEED_COST)}`;
+        btn.innerHTML=`<div class="btn-emoji sprite-icon icon-reseed"></div><div class="btn-label">重新耕种</div>${costChips(FARM_RESEED_COST)}`;
         btn.onclick=()=>reactivateFarm(e);
         act.appendChild(btn);
       }
@@ -1404,9 +1402,9 @@ function updateUI(){
           let pbtn=document.createElement('div');pbtn.className='act-btn';
           pbtn.id='mkt-trade-btn';
           pbtn.dataset.tipType='action';
-          pbtn.dataset.tipLabel='Trade';
-          pbtn.dataset.tipDesc='Open the Market exchange to buy and sell resources for gold.';
-          pbtn.innerHTML=`<div class="btn-emoji sprite-icon icon-gold"></div><div class="btn-label">Trade</div>`;
+          pbtn.dataset.tipLabel='交易';
+          pbtn.dataset.tipDesc='打开市场，用黄金买卖资源。';
+          pbtn.innerHTML=`<div class="btn-emoji sprite-icon icon-gold"></div><div class="btn-label">交易</div>`;
           pbtn.onclick=()=>{ window.__mktPopupHidden=!window.__mktPopupHidden; refreshMktPopup(e); };
           act.insertBefore(pbtn, act.querySelector('.rally-btn'));
           refreshMktPopup(e);
@@ -1418,19 +1416,9 @@ function updateUI(){
       setPortraitIcon(port, iconKey(e.utype, e.team), UNITS[e.utype].icon);
       port.classList.toggle('cam-locked', window.cameraFollowId===e.id);
     }
-    // Use the unit's real name (Scout Cavalry, Militia, …) instead of a
-    // generic "Soldier". Uniform multi-selections pluralize; mixed ones get
-    // a group label.
-    const UNIT_PLURALS = {villager:'Villagers', militia:'Militia', spearman:'Spearmen',
-      archer:'Archers', scout:'Scout Cavalry', sheep:'Sheep', sheep_carcass:'Sheep Carcasses', bear:'Bears'};
     let unitName = UNITS[e.utype] ? UNITS[e.utype].name : e.utype;
-    if (selected.length > 1) {
-      let allSame = selected.every(s => s.utype === e.utype);
-      if (allSame) {
-        unitName = UNIT_PLURALS[e.utype] || unitName;
-      } else {
-        unitName = selected.every(s => s.utype !== 'villager' && s.utype !== 'sheep' && s.utype !== 'sheep_carcass') ? 'Army' : 'Mixed Group';
-      }
+    if (selected.some(s => s.utype !== e.utype)) {
+      unitName = selected.every(s => s.utype !== 'villager' && s.utype !== 'sheep' && s.utype !== 'sheep_carcass') ? '部队' : '混合编组';
     }
     byId('sel-name').textContent = unitName + (selected.length > 1 ? ` (${selected.length})` : '');
     let hpPct = Math.max(0, Math.min(100, Math.floor(e.hp / e.maxHp * 100)));
@@ -1441,12 +1429,12 @@ function updateUI(){
     // Same classic-vs-mobile HP routing as the building card above:
     // classic = portrait-width bar with numbers beneath, mobile = text + bar.
     let hpBlock = isClassicUI
-      ? `<div class="hp-bar-bg"><div class="hp-bar-fill" style="width: ${hpPct}%; background-color: ${isCarcass ? '#e2b13c' : hpColor};"></div></div><div class="hp-num">${isCarcass ? 'Food ' : ''}${e.hp}/${e.maxHp}</div>`
-      : (isCarcass ? `Food remaining: ${e.hp}/${e.maxHp}` : `HP: ${e.hp}/${e.maxHp}`)
+      ? `<div class="hp-bar-bg"><div class="hp-bar-fill" style="width: ${hpPct}%; background-color: ${isCarcass ? '#e2b13c' : hpColor};"></div></div><div class="hp-num">${isCarcass ? '食物 ' : ''}${e.hp}/${e.maxHp}</div>`
+      : (isCarcass ? `剩余食物：${e.hp}/${e.maxHp}` : `生命值：${e.hp}/${e.maxHp}`)
         +`<div class="hp-bar-bg"><div class="hp-bar-fill" style="width: ${hpPct}%; background-color: ${isCarcass ? '#e2b13c' : hpColor};"></div></div>`;
     setSelHp(isClassicUI ? hpBlock : '');
     let det = isClassicUI ? '' : hpBlock;
-    if (e.utype === 'dragon' && e.rideLeft !== undefined) det += `<div>Yours for ${dragonRideSeconds(e)}s</div>`;
+    if (e.utype === 'dragon' && e.rideLeft !== undefined) det += `<div>可驾驭 ${dragonRideSeconds(e)} 秒</div>`;
 
     // Display combat stats for military units
     let uData = UNITS[e.utype];
@@ -1473,10 +1461,10 @@ function updateUI(){
       // its own recessed tile; mobile keeps the compact icon-only look —
       // the word labels are classic-only).
       if(resType){
-        stats.push(`<span class="stat-chip" title="${resType}: carrying ${e.carrying}"><span class="res-mini-icon icon-${resType}"></span>${isClassicUI?'Carrying ':''}${e.carrying}</span>`);
-      } else if(e.task==='build') stats.push(`<span class="stat-chip" title="Building">🔨${isClassicUI?' Building':''}</span>`);
-      else if(e.task==='garrison') stats.push(`<span class="stat-chip" title="Running to shelter">🏰${isClassicUI?' Sheltering':''}</span>`);
-      else if(e.utype==='villager' && !e.task && !e.target && e.path.length===0) stats.push(`<span class="stat-chip" title="Idle">💤${isClassicUI?' Idle':''}</span>`);
+        stats.push(`<span class="stat-chip" title="${resourceLabel(resType)}：携带 ${e.carrying}"><span class="res-mini-icon icon-${resType}"></span>${isClassicUI?'携带 ':''}${e.carrying}</span>`);
+      } else if(e.task==='build') stats.push(`<span class="stat-chip" title="建造中">🔨${isClassicUI?' 建造中':''}</span>`);
+      else if(e.task==='garrison') stats.push(`<span class="stat-chip" title="正在前往避难">🏰${isClassicUI?' 避难中':''}</span>`);
+      else if(e.utype==='villager' && !e.task && !e.target && e.path.length===0) stats.push(`<span class="stat-chip" title="空闲">💤${isClassicUI?' 空闲':''}</span>`);
       det += `<div class="det-stats">${stats.join('')}</div>`;
     }
 
@@ -1545,7 +1533,7 @@ function updateUI(){
         } else {
           let cf=commonFormation(selected), fb=FORMATION_BTNS.find(f=>f.key===cf)||FORMATION_BTNS[0];
           let btn=document.createElement('div');btn.className='act-btn'+(window.__formPopupOpen?' stance-on':'');
-          btn.dataset.tipType='action'; btn.dataset.tipLabel='Formation'; btn.dataset.tipDesc=allSoldiers?'Formation and stance.':'Formation.';
+          btn.dataset.tipType='action'; btn.dataset.tipLabel='阵型'; btn.dataset.tipDesc=allSoldiers?'调整阵型和战斗姿态。':'调整阵型。';
           btn.innerHTML=`<div class="btn-emoji form-ico">${formationSVG(fb.key)}</div><div class="btn-label">${fb.label}</div>`;
           btn.onclick=()=>{ if(gameOver)return; window.__formPopupOpen=!window.__formPopupOpen; updateUI(); };
           act.appendChild(btn);
@@ -1559,18 +1547,18 @@ function updateUI(){
         if(window.settingGuard){
           let btn=document.createElement('div');btn.className='act-btn stance-on rally-btn';
           btn.dataset.tipType='action';
-          btn.dataset.tipLabel='Cancel Guard';
-          btn.dataset.tipDesc='Click to stop setting the guard position.';
-          btn.innerHTML=`<div class="btn-emoji sprite-icon icon-rally"></div><div class="btn-label">Tap map to<br>guard</div>`;
-          btn.onclick=()=>{ window.settingGuard=false; showMsg('Guard cancelled'); updateUI(); };
+          btn.dataset.tipLabel='取消守卫';
+          btn.dataset.tipDesc='点击结束守卫位置设置。';
+          btn.innerHTML=`<div class="btn-emoji sprite-icon icon-rally"></div><div class="btn-label">点击地图<br>设置守卫</div>`;
+          btn.onclick=()=>{ window.settingGuard=false; showMsg('已取消守卫'); updateUI(); };
           act.appendChild(btn);
         } else {
           let btn=document.createElement('div');btn.className='act-btn'+(common==='guard'?' stance-on':'');
           btn.dataset.tipType='action';
-          btn.dataset.tipLabel='Guard';
-          btn.dataset.tipDesc='Tap ground, a building, or a unit to guard it. Guards chase briefly, then return. Move relocates the post; another stance ends it.';
-          btn.innerHTML=`<div class="btn-emoji sprite-icon icon-rally"></div><div class="btn-label">Guard</div>`;
-          btn.onclick=()=>{ if(gameOver)return; window.settingGuard=true; showMsg('Tap the map to set guard position'); updateUI(); };
+          btn.dataset.tipLabel='守卫';
+          btn.dataset.tipDesc='点击地面、建筑或单位，指定守卫目标。守卫追敌后会返回。移动可更换驻守位置，切换战斗姿态可结束守卫。';
+          btn.innerHTML=`<div class="btn-emoji sprite-icon icon-rally"></div><div class="btn-label">守卫</div>`;
+          btn.onclick=()=>{ if(gameOver)return; window.settingGuard=true; showMsg('点击地图设置守卫位置'); updateUI(); };
           act.appendChild(btn);
         }
       }
@@ -1581,9 +1569,9 @@ function updateUI(){
       if(allScouts){
         let btn=document.createElement('div');btn.className='act-btn'+(common==='auto'?' stance-on':'');
         btn.dataset.tipType='action';
-        btn.dataset.tipLabel='Auto Scout';
-        btn.dataset.tipDesc='The scout explores unmapped areas and avoids fights. Pick another stance or give an order to stop.';
-        btn.innerHTML=`<div class="btn-emoji sprite-icon icon-compass"></div><div class="btn-label">Auto Scout</div>`;
+        btn.dataset.tipLabel='自动侦察';
+        btn.dataset.tipDesc='侦察骑兵将自动探索未知区域并避开战斗。切换战斗姿态或下达新指令即可停止。';
+        btn.innerHTML=`<div class="btn-emoji sprite-icon icon-compass"></div><div class="btn-label">自动侦察</div>`;
         // Auto Scout is a dispatch task, not an adjust-in-place toggle: like a
         // build/gather order it DESELECTS the scout so the player can get on
         // with other things (the highlight is for when you re-select it).
@@ -1598,10 +1586,10 @@ function updateUI(){
       if (window.currentVillagerMenu === 'main') {
         // Main Building Menus
         const menuButtonDefs = [
-          { name: 'Build Economic', key: 'Q', iconClass: 'icon-econ', action: 'eco',
-            tipLabel: 'Economic Buildings', tipDesc: 'Build resource drop sites, mills, houses, and farms.' },
-          { name: 'Build Military', key: 'W', iconClass: 'icon-mil', action: 'mil',
-            tipLabel: 'Military Buildings', tipDesc: 'Build barracks to train soldiers and towers to defend your base.' }
+          { name: '经济建筑', key: 'Q', iconClass: 'icon-econ', action: 'eco',
+            tipLabel: '经济建筑', tipDesc: '建造资源收集点、磨坊、住房和农田。' },
+          { name: '军事建筑', key: 'W', iconClass: 'icon-mil', action: 'mil',
+            tipLabel: '军事建筑', tipDesc: '建造兵营训练士兵，或建造瞭望塔保卫基地。' }
         ];
         menuButtonDefs.forEach(bi => {
           let btn=document.createElement('div');btn.className='act-btn menu-btn framed';
@@ -1627,13 +1615,13 @@ function updateUI(){
         // sites. The Town Center is offered only with none standing: a lost
         // one can be built again (placeBuilding holds the one-a-team rule).
         let builds=[
-          {type:'HOUSE',label:'House',key:'Q'},
-          {type:'FARM',label:'Farm',key:'W'},
-          {type:'LCAMP',label:'Lumber Camp',key:'E'},
-          {type:'MILL',label:'Mill',key:'R'},
-          {type:'MCAMP',label:'Mining Camp',key:'T'},
-          {type:'MARKET',label:'Market',key:'Y'}, // Feudal-gated; hidden until then by the filter below
-          {type:'TC',label:'Town Center',key:'U'}
+          {type:'HOUSE',key:'Q'},
+          {type:'FARM',key:'W'},
+          {type:'LCAMP',key:'E'},
+          {type:'MILL',key:'R'},
+          {type:'MCAMP',key:'T'},
+          {type:'MARKET',key:'Y'}, // Feudal-gated; hidden until then by the filter below
+          {type:'TC',key:'U'}
         ].filter(bi=>isUnlocked(myTeam,bi.type)&&(bi.type!=='TC'||!teamHasTC(myTeam))); // future-proofed via AGE_REQ
         builds.forEach(bi=>{
           let btn=document.createElement('div');btn.className='act-btn';
@@ -1646,11 +1634,11 @@ function updateUI(){
           let bIcon=SPRITE_ICON_KEYS.has(iconKey(bi.type))
             ?`<div class="btn-emoji sprite-icon icon-${iconKey(bi.type)}"></div>`
             :`<div class="btn-emoji">${bData.icon||''}</div>`;
-          btn.innerHTML=`${bIcon}<div class="btn-label">${bi.label}</div>${costChips(bData.cost)}`;
+          btn.innerHTML=`${bIcon}<div class="btn-label">${bData.name}</div>${costChips(bData.cost)}`;
           btn.onclick=()=>{
             if(gameOver)return;
             placing=bi.type;
-            showMsg((isMobile?'Tap':'Click')+' to place '+bi.label);
+            showMsg('请选择地点建造'+bData.name);
           };
           act.appendChild(btn);
         });
@@ -1665,29 +1653,29 @@ function updateUI(){
         // (AoE2: cheap 2-wood, fast, never removed), so it's kept as separate
         // trailing entries (T/Y) rather than being hidden behind stone.
         let builds=[
-          {type:'BARRACKS',label:'Barracks',key:'Q'}
+          {type:'BARRACKS',key:'Q'}
         ];
         // W = best unlocked tower (same convention as E/R walls): the stone
         // Watch Tower takes the slot at Feudal, the wooden Palisade Watch
         // Tower stays buildable in every age on a trailing key.
         if(isUnlocked(myTeam,'TOWER')){
-          builds.push({type:'TOWER',label:'Watch Tower',key:'W'});
+          builds.push({type:'TOWER',key:'W'});
         } else {
-          builds.push({type:'PTOWER',label:'Palisade Tower',key:'W'});
+          builds.push({type:'PTOWER',key:'W'});
         }
         if(isUnlocked(myTeam,'SWALL')){
-          builds.push({type:'SWALL',label:'Stone Wall',key:'E'});
-          builds.push({type:'SGATE',label:'Stone Gate',key:'R'});
-          builds.push({type:'WALL',label:'Palisade',key:'T'});
-          builds.push({type:'GATE',label:'Palisade Gate',key:'Y'});
+          builds.push({type:'SWALL',key:'E'});
+          builds.push({type:'SGATE',key:'R'});
+          builds.push({type:'WALL',key:'T'});
+          builds.push({type:'GATE',key:'Y'});
         } else {
-          builds.push({type:'WALL',label:'Palisade',key:'E'});
-          builds.push({type:'GATE',label:'Palisade Gate',key:'R'});
+          builds.push({type:'WALL',key:'E'});
+          builds.push({type:'GATE',key:'R'});
         }
         if(isUnlocked(myTeam,'TOWER')){
-          builds.push({type:'PTOWER',label:'Palisade Tower',key:'U'});
+          builds.push({type:'PTOWER',key:'U'});
         }
-        builds.push({type:'CASTLE',label:'Castle',key:'I'});   // Castle-gated: the filter below hides it till then
+        builds.push({type:'CASTLE',key:'I'});   // Castle-gated: the filter below hides it till then
         builds=builds.filter(bi=>isUnlocked(myTeam,bi.type));
         builds.forEach(bi=>{
           let btn=document.createElement('div');btn.className='act-btn';
@@ -1695,11 +1683,11 @@ function updateUI(){
           btn.dataset.tipKey=bi.type;
           let bData=BLDGS[bi.type];
           btn.dataset.cost=JSON.stringify(bData.cost);
-          btn.innerHTML=`<div class="btn-emoji sprite-icon icon-${iconKey(bi.type)}"></div><div class="btn-label">${bi.label}</div>${costChips(bData.cost)}`;
+          btn.innerHTML=`<div class="btn-emoji sprite-icon icon-${iconKey(bi.type)}"></div><div class="btn-label">${bData.name}</div>${costChips(bData.cost)}`;
           btn.onclick=()=>{
             if(gameOver)return;
             placing=bi.type;
-            showMsg((isMobile?'Tap':'Click')+' to place '+bi.label);
+            showMsg('请选择地点建造'+bData.name);
           };
           act.appendChild(btn);
         });
@@ -1849,7 +1837,7 @@ function renderSelectionGrid(currentSelListKey, myAgeUpBldg){
       let members=garrisonSel.garrison.map(id=>entitiesById.get(id)).filter(Boolean);
       groupByType(members).forEach(g=>{
         renderGroup(g, {
-          title: ()=>`Click to release one from garrison.`,
+          title: ()=>`点击让一名驻扎单位离开。`,
           onClick: (g)=>{
             if(gameOver)return;
             let victim=g.members[0];
@@ -1862,7 +1850,7 @@ function renderSelectionGrid(currentSelListKey, myAgeUpBldg){
         renderGroup(g, {
           title: g=>g.members.length===1
             ? '' // no hint text on a single tile — stats speak for themselves
-            : `Click: select only this group. Shift-click: remove it from the selection.`,
+            : `单击可单独选中这一组，按住 Shift 点击可将其移出所选编组。`,
           onClick: (g,ev)=>{
             if(ev.shiftKey) selected=selected.filter(u=>!g.members.includes(u));
             else {
@@ -1895,7 +1883,7 @@ function renderSelectionGrid(currentSelListKey, myAgeUpBldg){
       let icon = document.createElement('div');
       icon.className = 'sel-unit-icon outcome-tile';
       setPortraitIcon(icon, null, iWonOutcome ? '🏆' : '💀');
-      icon.dataset.tipName = iWonOutcome ? 'Victory' : 'Defeat';
+      icon.dataset.tipName = iWonOutcome ? '胜利' : '战败';
       selGrid.appendChild(icon);
     }
   }
@@ -1918,7 +1906,7 @@ byId('actions').addEventListener('click', function(e){
   if(btn){
     e.stopPropagation();
     e.preventDefault();
-    showMsg('Not enough resources!');
+    showMsg('资源不足！');
     if (window.playSound) playSound('error');
   }
 }, true);
@@ -2017,7 +2005,7 @@ window.selectIdleVillager = function() {
   if (gameOver || !gameStarted) return;
   let idleVils = entities.filter(e => e.team === myTeam && e.type === 'unit' && e.utype === 'villager' && !e.task && !e.target && !e.garrisonedIn && e.path.length === 0);
   if (idleVils.length === 0) {
-    showMsg('No idle villagers!');
+    showMsg('没有空闲村民！');
     return;
   }
   // A double click / double tap (or '.' twice quickly) takes them ALL — the first press already centred on one.
@@ -2026,7 +2014,7 @@ window.selectIdleVillager = function() {
   if (dbl) {
     selected = idleVils;
     if (window.playSound) window.playSound('select_villager');
-    showMsg('Selected ' + idleVils.length + ' idle villager' + (idleVils.length > 1 ? 's' : ''));
+    showMsg('已选中 ' + idleVils.length + ' 名空闲村民');
     updateUI();
     return;
   }
@@ -2041,7 +2029,7 @@ window.selectIdleVillager = function() {
   jumpCameraToTile(vil.x, vil.y);
 
   if (window.playSound) window.playSound('select_villager');
-  showMsg('Selected idle villager');
+  showMsg('已选中空闲村民');
   updateUI();
 };
 
@@ -2052,14 +2040,14 @@ window.selectIdleMilitary = function() {
   let mil = entities.filter(e => e.team === myTeam && e.type === 'unit' && !e.garrisonedIn &&
     isArmyUnit(e.utype) &&
     !e.task && !e.target && e.path.length === 0);
-  if (mil.length === 0) { showMsg('No idle soldiers!'); return; }
+  if (mil.length === 0) { showMsg('没有空闲士兵！'); return; }
   window.lastIdleMilIndex = window.lastIdleMilIndex || 0;
   let u = mil[window.lastIdleMilIndex % mil.length];
   window.lastIdleMilIndex++;
   selected = [u];
   jumpCameraToTile(u.x, u.y);
   if (window.playSound) window.playSound('select_military');
-  showMsg('Selected idle soldier');
+  showMsg('已选中空闲士兵');
   updateUI();
 };
 
@@ -2170,9 +2158,6 @@ window.cancelReseed = cancelReseed;
   const TIP = byId('tooltip');
   if (!TIP) return;
 
-  // Resource key → human-readable label
-  const RES_LABEL = { f: 'Food', w: 'Wood', g: 'Gold', s: 'Stone' };
-
   // Build the inner HTML for a tooltip given a data descriptor object:
   //   { name, desc?, hp?, maxHp?, stats?, cost? }
   function buildTipHTML(d) {
@@ -2189,12 +2174,12 @@ window.cancelReseed = cancelReseed;
       const pct = Math.max(0, Math.min(100, Math.floor(d.hp / d.maxHp * 100)));
       const col = pct < 20 ? '#cc3333' : pct < 50 ? '#d9a711' : '#2b8a3e';
       html += `<div class="tip-hp-bar"><div class="tip-hp-fill" style="width:${pct}%;background:${col};"></div></div>`;
-      html += `<div style="font-size:10px;color:#d1c499;">HP: ${d.hp}/${d.maxHp}</div>`;
+      html += `<div style="font-size:10px;color:#d1c499;">生命值：${d.hp}/${d.maxHp}</div>`;
     }
 
     // Cost breakdown with resource icons ("Free" for the rescue villager).
     if (d.free) {
-      html += '<div class="tip-cost"><div class="tip-cost-row">Free</div></div>';
+      html += '<div class="tip-cost"><div class="tip-cost-row">免费</div></div>';
     } else if (d.cost) {
       const entries = Object.entries(d.cost);
       if (entries.length) {
@@ -2206,12 +2191,12 @@ window.cancelReseed = cancelReseed;
           else if (k === 'wood') shortKey = 'w';
           else if (k === 'gold') shortKey = 'g';
           else if (k === 'stone') shortKey = 's';
-          const resName = RES_LABEL[shortKey] || k;
+          const resName = resourceLabel(shortKey);
           // Map to sprite icon class
           const iconClass = {f:'food',w:'wood',g:'gold',s:'stone'}[shortKey] || shortKey;
           html += `<div class="tip-cost-row">` +
             `<span class="tip-cost-icon icon-${iconClass}"></span>` +
-            `<span class="tip-cost-label">${resName}: <b>${v}</b></span>` +
+            `<span class="tip-cost-label">${resName}：<b>${v}</b></span>` +
             `</div>`;
         });
         html += '</div>';
@@ -2282,7 +2267,7 @@ window.cancelReseed = cancelReseed;
       if (!b) return null;
       const stats = [`❤️ ${b.hp}`];
       const arrows = buildingArrowStats(tipKey);
-      if (arrows) stats.push(`⚔️ ${arrows.atk}`, arrows.guard ? '🔱 Yard guard' : `🏹 ${arrows.range}`);
+      if (arrows) stats.push(`⚔️ ${arrows.atk}`, arrows.guard ? '🔱 营地守卫' : `🏹 ${arrows.range}`);
       if (b.armor && (b.armor.m > 0 || b.armor.p > 0)) stats.push(`🛡️ ${b.armor.m}/${b.armor.p}`);
       d = { name: b.name, desc: b.desc || null, stats, cost: b.cost };
     } else if (tipType === 'action') {
@@ -2317,16 +2302,16 @@ window.cancelReseed = cancelReseed;
         // buildTipHTML injects stats as HTML, so the sprite chip just works.
         let rt = e.carrying > 0 ? e.carryType : TASK_RES[e.task];
         if (rt) d.stats.push(`<span class="res-mini-icon icon-${rt}"></span> ${e.carrying || 0}`);
-        else if (e.task === 'build') d.stats.push('🔨 building');
-        else if (!e.task && !e.target && e.path.length === 0) d.stats.push('💤 idle');
+        else if (e.task === 'build') d.stats.push('🔨 建造中');
+        else if (!e.task && !e.target && e.path.length === 0) d.stats.push('💤 空闲');
       }
     } else if (e.type === 'building') {
       const b = BLDGS[e.btype];
       const arrows = buildingArrowStats(e.btype, e.team);
-      if (arrows) d.stats.push(`⚔️ ${arrows.atk}`, arrows.guard ? '🔱 Yard guard' : `🏹 ${arrows.range}`);
+      if (arrows) d.stats.push(`⚔️ ${arrows.atk}`, arrows.guard ? '🔱 营地守卫' : `🏹 ${arrows.range}`);
       if (b && b.armor && (b.armor.m > 0 || b.armor.p > 0)) d.stats.push(`🛡️ ${b.armor.m}/${b.armor.p}`);
-      if ((e.type!=='building'||e.complete) && garrisonCap(e) > 0) d.stats.push(`Garrison ${garrisonCount(e)}/${garrisonCap(e)}`);
-      if (!e.complete && !e.exhausted) d.stats.push(`Building ${Math.floor(e.buildProgress / e.buildTime * 100)}%`);
+      if ((e.type!=='building'||e.complete) && garrisonCap(e) > 0) d.stats.push(`驻扎 ${garrisonCount(e)}/${garrisonCap(e)}`);
+      if (!e.complete && !e.exhausted) d.stats.push(`建造中 ${Math.floor(e.buildProgress / e.buildTime * 100)}%`);
     }
     return d;
   }

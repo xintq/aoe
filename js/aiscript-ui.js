@@ -7,8 +7,16 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == n
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
 // The plan choices: the presets loaded from ai-scripts/ (in load order), then the custom script.
+// The original preset metadata is part of the simulation checksum; localize the editor's copy.
+const AI_PLAN_LABELS = {
+  default: { name: '默认', about: '使用所选难度自带的策略。' },
+  rusher: { name: '快攻', about: '拥有 16 名村民时升入封建时代，建造三座兵营，小股部队轮番出击。第 18 分钟后可升入城堡时代。' },
+  boomer: { name: '经济发展', about: '优先发展经济科技，村民目标为 70 人。进入城堡时代并拥有 50 名村民后，组建以骑士为主的军队。' },
+  turtle: { name: '固守', about: '从黑暗时代开始筑墙，建造五座箭塔，优先研究防御科技。进入城堡时代后集结大军进攻。' },
+};
 function aiPlanKeys(){ return [...Object.keys(AI_SCRIPT_PRESETS), 'custom']; }
-function aiPlanLabel(k){ return k === 'custom' ? 'Custom' : AI_SCRIPT_PRESETS[k].name; }
+function aiPlanLabel(k){ return k === 'custom' ? '自定义' : (AI_PLAN_LABELS[k] || AI_SCRIPT_PRESETS[k]).name; }
+function aiEditorPreset(k){ return { ...AI_SCRIPT_PRESETS[k], ...AI_PLAN_LABELS[k] }; }
 // The AI Plan pickers (Match Setup, lobby seats) are hidden while the feature is finished: every AI plays the default plan.
 const AI_PLAN_MENU = false;
 function aiPlanChoice(){ const v = AI_PLAN_MENU ? lsGet('aoeAIPlan', 'default') : 'default'; return aiPlanKeys().includes(v) ? v : 'default'; }
@@ -36,8 +44,8 @@ function buildAIPlanPills(){
     const i = document.createElement('input'); i.type = 'radio'; i.name = 'aiplan'; i.value = k;
     i.onchange = () => setAIPlan(k);
     if (k === 'custom') i.onclick = openAIScriptEditor;
-    const sp = document.createElement('span'); sp.textContent = k === 'custom' ? 'Custom…' : aiPlanLabel(k);
-    l.title = k === 'custom' ? 'Your own script: write one, open a file, or pick a saved one' : AI_SCRIPT_PRESETS[k].about || '';
+    const sp = document.createElement('span'); sp.textContent = k === 'custom' ? '自定义…' : aiPlanLabel(k);
+    l.title = k === 'custom' ? '编写脚本、打开文件，或选择已保存的脚本' : aiEditorPreset(k).about || '';
     l.append(i, sp); row.appendChild(l);
   }
   syncAIPlanPills();
@@ -59,20 +67,23 @@ function aiScriptButton(label, title, onclick){
 function fillAIScriptLists(){
   const ta = byId('aiscript-text'), load = t => { ta.value = t; checkAIScriptEditor(); };
   const ps = byId('aiscript-presets'); ps.innerHTML = '';
-  for (const k of Object.keys(AI_SCRIPT_PRESETS)) ps.appendChild(aiScriptButton(AI_SCRIPT_PRESETS[k].name, AI_SCRIPT_PRESETS[k].about, () => load(JSON.stringify(AI_SCRIPT_PRESETS[k], null, 2))));
+  for (const k of Object.keys(AI_SCRIPT_PRESETS)) {
+    const preset = aiEditorPreset(k);
+    ps.appendChild(aiScriptButton(preset.name, preset.about, () => load(JSON.stringify(preset, null, 2))));
+  }
   const mine = aiSavedScripts(), ms = byId('aiscript-mine'); ms.innerHTML = '';
   for (const name of Object.keys(mine).sort()) {
     const g = document.createElement('span'); g.className = 'aiscript-mine';
-    const del = aiScriptButton('×', 'Delete ' + name, () => { const o = aiSavedScripts(); delete o[name]; setAISavedScripts(o); fillAIScriptLists(); });
+    const del = aiScriptButton('×', '删除「' + name + '」', () => { const o = aiSavedScripts(); delete o[name]; setAISavedScripts(o); fillAIScriptLists(); });
     del.classList.add('aiscript-del');
-    g.append(aiScriptButton(name, 'Load ' + name, () => load(mine[name])), del); ms.appendChild(g);
+    g.append(aiScriptButton(name, '载入「' + name + '」', () => load(mine[name])), del); ms.appendChild(g);
   }
   show('aiscript-mine-row', Object.keys(mine).length > 0);
 }
 function openAIScriptEditor(){
   const ed = byId('aiscript-editor'); if (!ed) return;
   const ta = byId('aiscript-text');
-  ta.value = aiCustomScriptText() || JSON.stringify(AI_SCRIPT_PRESETS.rusher || AI_SCRIPT_PRESETS.default, null, 2);
+  ta.value = aiCustomScriptText() || JSON.stringify(aiEditorPreset(AI_SCRIPT_PRESETS.rusher ? 'rusher' : 'default'), null, 2);
   fillAIScriptLists();
   ed.style.display = 'flex';
   ta.onkeydown = e => e.stopPropagation();   // (typing never reaches the game's hotkeys)
@@ -83,10 +94,10 @@ function closeAIScriptEditor(){
   if (aiPlanChoice() === 'custom' && !aiCustomScriptText()) { lsSet('aoeAIPlan', 'default'); syncAIPlanPills(); }
 }
 function checkAIScriptEditor(){
-  const r = compileAIScript(byId('aiscript-text').value), ul = byId('aiscript-errors'), st = byId('aiscript-status');
+  const r = compileAIScript(byId('aiscript-text').value, '自定义'), ul = byId('aiscript-errors'), st = byId('aiscript-status');
   ul.innerHTML = '';
   for (const m of (r.errors || []).slice(0, 8)) { const li = document.createElement('li'); li.textContent = m; ul.appendChild(li); }
-  st.textContent = r.errors ? r.errors.length + ' problem' + (r.errors.length > 1 ? 's' : '') : r.script.rules.length + ' rule' + (r.script.rules.length !== 1 ? 's' : '') + ' — OK';
+  st.textContent = r.errors ? '发现 ' + r.errors.length + ' 个问题' : r.script.rules.length + ' 条规则，校验通过';
   st.className = r.errors ? 'bad' : 'ok';
   byId('aiscript-save').disabled = byId('aiscript-download').disabled = !!r.errors;
   return r;
@@ -116,7 +127,7 @@ function downloadAIScriptEditor(){
   const r = checkAIScriptEditor(); if (r.errors) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([parseAIScriptText(byId('aiscript-text').value).trim() + '\n'], { type: 'application/json' }));
-  a.download = (r.script.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'ai-plan') + '.json';
+  a.download = (r.script.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'ai-plan') + '.json';
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', buildAIPlanPills);

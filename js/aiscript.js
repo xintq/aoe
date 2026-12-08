@@ -42,53 +42,53 @@ const AI_SCRIPT_CONDS = ['minute', 'age', 'villagers', 'army', 'res', 'own', 'at
 
 // Check a script and normalise it to the stored form (seconds → ticks). Returns { script } or { errors: [...] } —
 // every problem, worded for the person or agent who wrote it.
-function compileAIScript(src){
+function compileAIScript(src, defaultName = 'Custom'){
   const errors = [], err = m => errors.push(m);
   let s = src;
-  if (typeof s === 'string') { try { s = JSON.parse(parseAIScriptText(s)); } catch (e) { return { errors: ['Not valid JSON: ' + e.message] }; } }
-  if (!s || typeof s !== 'object' || Array.isArray(s)) return { errors: ['A script is an object: { "name": ..., "rules": [...] }'] };
-  const rules = Array.isArray(s.rules) ? s.rules : (err('"rules" must be a list'), []);
-  if (rules.length > 100) err('At most 100 rules');
+  if (typeof s === 'string') { try { s = JSON.parse(parseAIScriptText(s)); } catch (e) { return { errors: ['JSON 格式有误。' + e.message] }; } }
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return { errors: ['脚本必须是 JSON 对象，例如 { "name": "我的策略", "rules": [] }'] };
+  const rules = Array.isArray(s.rules) ? s.rules : (err('"rules" 必须是规则数组'), []);
+  if (rules.length > 100) err('最多可设置 100 条规则');
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
   const checkCond = (c, where) => {
-    if (!c || typeof c !== 'object' || Array.isArray(c)) { err(where + ': a condition is an object, e.g. { "age": 1 }'); return null; }
+    if (!c || typeof c !== 'object' || Array.isArray(c)) { err(where + '必须是对象，例如 { "age": 1 }'); return null; }
     const keys = Object.keys(c).filter(k => k !== 'n');
-    if (keys.length !== 1 || !AI_SCRIPT_CONDS.includes(keys[0])) { err(where + ': unknown condition ' + JSON.stringify(c) + ' (use one of: ' + AI_SCRIPT_CONDS.join(', ') + ')'); return null; }
+    if (keys.length !== 1 || !AI_SCRIPT_CONDS.includes(keys[0])) { err(where + ' 无法识别 ' + JSON.stringify(c) + '，请使用以下条件之一：' + AI_SCRIPT_CONDS.join('、')); return null; }
     const k = keys[0], v = c[k];
     if (k === 'not') { const inner = checkCond(v, where + ' (not)'); return inner && { not: inner }; }
-    if (k === 'res') { if (!v || typeof v !== 'object' || !Object.keys(v).every(r => ['food', 'wood', 'gold', 'stone'].includes(r) && isNum(v[r]))) { err(where + ': "res" is { "food": 500, ... }'); return null; } return { res: { ...v } }; }
-    if (k === 'own' || k === 'atMost') { if (typeof v !== 'string' || !(UNITS[v] || BLDGS[v])) { err(where + ': "' + k + '" names a unit or building, e.g. "archer" or "BARRACKS"'); return null; }
-      if (c.n != null && !isNum(c.n)) { err(where + ': "n" is a number'); return null; } return { [k]: v, n: c.n != null ? c.n : (k === 'own' ? 1 : 0) }; }
-    if (k === 'tech') { if (!UPGRADES[v]) { err(where + ': unknown tech "' + v + '"'); return null; } return { tech: v }; }
-    if (k === 'underAttack') { if (typeof v !== 'boolean') { err(where + ': "underAttack" is true or false'); return null; } return { underAttack: v }; }
-    if (!isNum(v)) { err(where + ': "' + k + '" is a number'); return null; }
+    if (k === 'res') { if (!v || typeof v !== 'object' || !Object.keys(v).every(r => ['food', 'wood', 'gold', 'stone'].includes(r) && isNum(v[r]))) { err(where + ' 的 "res" 应填写资源数量，例如 { "food": 500 }'); return null; } return { res: { ...v } }; }
+    if (k === 'own' || k === 'atMost') { if (typeof v !== 'string' || !(UNITS[v] || BLDGS[v])) { err(where + ' 的 "' + k + '" 必须是单位或建筑标识，例如 "archer" 或 "BARRACKS"'); return null; }
+      if (c.n != null && !isNum(c.n)) { err(where + ' 的 "n" 必须是数字'); return null; } return { [k]: v, n: c.n != null ? c.n : (k === 'own' ? 1 : 0) }; }
+    if (k === 'tech') { if (!UPGRADES[v]) { err(where + ' 使用了未知科技 "' + v + '"'); return null; } return { tech: v }; }
+    if (k === 'underAttack') { if (typeof v !== 'boolean') { err(where + ' 的 "underAttack" 必须是 true 或 false'); return null; } return { underAttack: v }; }
+    if (!isNum(v)) { err(where + ' 的 "' + k + '" 必须是数字'); return null; }
     return { [k]: v };
   };
   const checkLever = (key, v, where) => {
     const L = AI_SCRIPT_LEVERS[key];
-    if (!L) { err(where + ': unknown lever "' + key + '"'); return undefined; }
+    if (!L) { err(where + ' 使用了未知策略参数 "' + key + '"'); return undefined; }
     const [type, lo, hi] = L, inRange = x => isNum(x) && x >= lo && x <= hi;
-    if (type === 'int') { if (!Number.isInteger(v) || !inRange(v)) { err(where + ': "' + key + '" is a whole number ' + lo + '–' + hi); return undefined; } return v; }
-    if (type === 'num') { if (!inRange(v)) { err(where + ': "' + key + '" is a number ' + lo + '–' + hi); return undefined; } return v; }
-    if (type === 'bool') { if (typeof v !== 'boolean') { err(where + ': "' + key + '" is true or false'); return undefined; } return v; }
-    if (type === 'sec') { if (!isNum(v) || v < 0 || v > 7200) { err(where + ': "' + key + '" is game seconds, 0–7200'); return undefined; } return Math.round(v * TPS); }
-    if (type === 'ages3' || type === 'ages3sec') { if (!Array.isArray(v) || v.length !== 3 || !v.every(x => isNum(x) && x >= 0)) { err(where + ': "' + key + '" is [dark, feudal, castle], e.g. [0, 20, 28]'); return undefined; }
+    if (type === 'int') { if (!Number.isInteger(v) || !inRange(v)) { err(where + ' 的 "' + key + '" 必须是 ' + lo + ' 到 ' + hi + ' 之间的整数'); return undefined; } return v; }
+    if (type === 'num') { if (!inRange(v)) { err(where + ' 的 "' + key + '" 必须是 ' + lo + ' 到 ' + hi + ' 之间的数字'); return undefined; } return v; }
+    if (type === 'bool') { if (typeof v !== 'boolean') { err(where + ' 的 "' + key + '" 必须是 true 或 false'); return undefined; } return v; }
+    if (type === 'sec') { if (!isNum(v) || v < 0 || v > 7200) { err(where + ' 的 "' + key + '" 必须是 0 到 7200 之间的游戏秒数'); return undefined; } return Math.round(v * TPS); }
+    if (type === 'ages3' || type === 'ages3sec') { if (!Array.isArray(v) || v.length !== 3 || !v.every(x => isNum(x) && x >= 0)) { err(where + ' 的 "' + key + '" 应按黑暗、封建、城堡时代顺序填写三个非负数，例如 [0, 20, 28]'); return undefined; }
       // (at least 1: the AI reads a 0 here as "no such step" — never)
       return type === 'ages3sec' ? v.map(x => Math.max(1, Math.round(x * TPS))) : v.map(x => Math.max(1, Math.round(x))); }
     if (type === 'ratios' || type === 'mix') { const names = type === 'ratios' ? AI_SCRIPT_RATIOS : AI_SCRIPT_UNITS;
-      if (!v || typeof v !== 'object' || !Object.keys(v).length || !Object.keys(v).every(n => names.includes(n) && isNum(v[n]) && v[n] >= 0 && v[n] <= 100)) { err(where + ': "' + key + '" is weights for ' + names.join('/') + ', each 0–100'); return undefined; }
+      if (!v || typeof v !== 'object' || !Object.keys(v).length || !Object.keys(v).every(n => names.includes(n) && isNum(v[n]) && v[n] >= 0 && v[n] <= 100)) { err(where + ' 的 "' + key + '" 应为 ' + names.join('、') + ' 中的项目设置权重，范围为 0 到 100'); return undefined; }
       return { ...v }; }
-    if (type === 'techs') { if (!Array.isArray(v) || !v.every(t => UPGRADES[t])) { err(where + ': "techOrder" lists tech keys (' + Object.keys(UPGRADES).join(', ') + ')'); return undefined; } return v.slice(); }
+    if (type === 'techs') { if (!Array.isArray(v) || !v.every(t => UPGRADES[t])) { err(where + ' 的 "techOrder" 必须是科技标识数组，可用标识有 ' + Object.keys(UPGRADES).join('、')); return undefined; } return v.slice(); }
     return undefined;
   };
-  const out = { name: typeof s.name === 'string' ? s.name.slice(0, 60) : 'Custom', about: typeof s.about === 'string' ? s.about.slice(0, 200) : '', rules: [] };
+  const out = { name: typeof s.name === 'string' ? s.name.slice(0, 60) : defaultName, about: typeof s.about === 'string' ? s.about.slice(0, 200) : '', rules: [] };
   rules.forEach((r, i) => {
-    const where = 'Rule ' + (i + 1);
-    if (!r || typeof r !== 'object') { err(where + ' is not an object'); return; }
-    const when = r.when == null ? [] : Array.isArray(r.when) ? r.when : (err(where + ': "when" is a list of conditions'), []);
-    const set = r.set && typeof r.set === 'object' && !Array.isArray(r.set) ? r.set : (err(where + ': "set" is an object of levers'), {});
+    const where = '第 ' + (i + 1) + ' 条规则';
+    if (!r || typeof r !== 'object') { err(where + '必须是对象'); return; }
+    const when = r.when == null ? [] : Array.isArray(r.when) ? r.when : (err(where + ' 的 "when" 必须是条件数组'), []);
+    const set = r.set && typeof r.set === 'object' && !Array.isArray(r.set) ? r.set : (err(where + ' 的 "set" 必须是包含策略参数的对象'), {});
     // (a rule with no conditions is the setup: it fires once — re-asserting it every pass undid later rules' levers)
-    const rule = { when: when.map((c, k) => checkCond(c, where + ' condition ' + (k + 1))).filter(Boolean), set: {}, once: r.once === true || (r.once !== false && !when.length) };
+    const rule = { when: when.map((c, k) => checkCond(c, where + '的第 ' + (k + 1) + ' 个条件')).filter(Boolean), set: {}, once: r.once === true || (r.once !== false && !when.length) };
     for (const key of Object.keys(set)) { const v = checkLever(key, set[key], where); if (v !== undefined) rule.set[key] = v; }
     out.rules.push(rule);
   });

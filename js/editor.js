@@ -19,7 +19,9 @@ const EDITOR_TERRAIN = ['GRASS','FOREST','GOLD','STONE','BERRIES','FARM','WATER'
 // All placeable buildings, in a sensible authoring order.
 const EDITOR_BLDGS = ['TC','HOUSE','LCAMP','MCAMP','MILL','FARM','BARRACKS','MARKET','CASTLE','TOWER','PTOWER','WALL','GATE','SWALL','SGATE'];
 const STANCES = ['aggressive','defensive','standground','passive'];
-const MAP_SIZE_KEYS = ['small','medium','large','huge'];
+const MAP_SIZE_LABELS = { small: '小型', medium: '中型', large: '大型', huge: '超大' };
+const MAP_SIZE_KEYS = Object.keys(MAP_SIZE_LABELS);
+const TERRAIN_LABELS = { GRASS: '草地', FOREST: '森林', GOLD: '金矿', STONE: '石矿', BERRIES: '浆果丛', FARM: '农田', WATER: '水域' };
 
 // Reverse TERRAIN value -> name, for export.
 const TERRAIN_NAME = {};
@@ -182,7 +184,7 @@ function selectByTool(){
 // The panel: the Edit/Play switch, Reset, speed and the file actions above three tabs — Place (team, category, the
 // things to place), Players (each team's controller, age, stock and techs), Map (size, seed).
 let edTab = 'place';
-const CATS = [['select', '↖', 'Select'], ['terrain', '🌲', 'Terrain'], ['unit', '⚔️', 'Units'], ['building', '🏰', 'Buildings'], ['erase', '🧹', 'Erase']];
+const CATS = [['select', '↖', '选择'], ['terrain', '🌲', '地形'], ['unit', '⚔️', '单位'], ['building', '🏰', '建筑'], ['erase', '🧹', '擦除']];
 const ANIMALS = new Set(['sheep', 'bear', 'dragon']);
 let edCat = 'unit';
 function el(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -190,33 +192,33 @@ function buildPalette(){
   const p = el('div'); p.id = 'editor-panel';
   // header: title, Edit/Play, Reset + speed, file
   const head = el('div', 'ed-head'); p.appendChild(head);
-  const title = el('div', 'ed-title', 'Scenario Editor'); title.appendChild(el('span', null, (MAP_SIZE_KEYS.find(k => MAP_SIZES[k] === MAP) || '') + ' · seed ' + editSeed)); head.appendChild(title);
+  const title = el('div', 'ed-title', '场景编辑器'); title.appendChild(el('span', null, (MAP_SIZE_LABELS[MAP_SIZE_KEYS.find(k => MAP_SIZES[k] === MAP)] || MAP + '×' + MAP) + ' · 种子 ' + editSeed)); head.appendChild(title);
   const mode = el('div', 'ed-seg'); mode.id = 'ed-mode';
-  const bEdit = el('button', running ? '' : 'on', '✎ Edit'), bPlay = el('button', running ? 'on play' : 'play', '▶ Play');
+  const bEdit = el('button', running ? '' : 'on', '✎ 编辑'), bPlay = el('button', running ? 'on play' : 'play', '▶ 试玩');
   bEdit.onclick = () => { if (running) togglePlay(); }; bPlay.onclick = () => { if (!running) togglePlay(); };
   mode.append(bEdit, bPlay);
   const l1 = el('div', 'ed-line'); l1.append(mode); head.appendChild(l1);
-  const l2 = el('div', 'ed-line'), reset = el('button', 'ed-b', '↺ Reset'); reset.title = 'Back to the world as it was when you last pressed Play'; reset.onclick = resetToAuthored;
-  const spd = el('div', 'ed-seg'); [1, 2, 4].forEach(v => { const b = el('button', GAME_SPEED === v ? 'on' : '', v + '×'); b.title = 'Simulation speed ' + v + '×'; b.onclick = () => { setGameSpeed(v); rebuildPalette(); }; spd.appendChild(b); });
+  const l2 = el('div', 'ed-line'), reset = el('button', 'ed-b', '↺ 重置'); reset.title = '恢复到上次开始试玩时的状态'; reset.onclick = resetToAuthored;
+  const spd = el('div', 'ed-seg'); [1, 2, 4].forEach(v => { const b = el('button', GAME_SPEED === v ? 'on' : '', v + '×'); b.title = '模拟速度 ' + v + '×'; b.onclick = () => { setGameSpeed(v); rebuildPalette(); }; spd.appendChild(b); });
   l2.append(reset, spd); head.appendChild(l2);
-  const l3 = el('div', 'ed-line'), save = el('button', 'ed-b', '💾 Save'), det = el('button', 'ed-b', saveDetail === 'full' ? 'Full' : 'Compact');
-  const load = el('button', 'ed-b', '📂 Open'), clr = el('button', 'ed-b', '🗑 Clear');
+  const l3 = el('div', 'ed-line'), save = el('button', 'ed-b', '💾 保存'), det = el('button', 'ed-b', saveDetail === 'full' ? '完整' : '精简');
+  const load = el('button', 'ed-b', '📂 打开'), clr = el('button', 'ed-b', '🗑 清空');
   load.onclick = loadScenarioFile; save.onclick = saveGame; clr.onclick = clearWorld;
-  det.title = 'Save as: Full — a lossless game snapshot; Compact — a scenario spec (fresh entities)'; det.onclick = () => { saveDetail = saveDetail === 'full' ? 'compact' : 'full'; rebuildPalette(); };
+  det.title = '完整存档保存当前对局的全部状态。精简场景保存布局，加载时重新生成单位和建筑。'; det.onclick = () => { saveDetail = saveDetail === 'full' ? 'compact' : 'full'; rebuildPalette(); };
   [load, save, det, clr].forEach(b => { b.style.flex = '1'; l3.appendChild(b); }); head.appendChild(l3);
   // tabs
-  const tabs = el('div', 'ed-tabs'); [['place', 'Place'], ['players', 'Players'], ['map', 'Map']].forEach(([k, t]) => { const b = el('button', edTab === k ? 'on' : '', t); b.onclick = () => { edTab = k; rebuildPalette(); }; tabs.appendChild(b); });
+  const tabs = el('div', 'ed-tabs'); [['place', '放置'], ['players', '玩家'], ['map', '地图']].forEach(([k, t]) => { const b = el('button', edTab === k ? 'on' : '', t); b.onclick = () => { edTab = k; rebuildPalette(); }; tabs.appendChild(b); });
   p.appendChild(tabs);
   const body = el('div', 'ed-body'); p.appendChild(body);
   const nTeams = Math.max(2, NUM_TEAMS);
   if (tool.team >= nTeams) { tool.team = 0; myTeam = 0; }   // (after loading a game with fewer teams)
-  const teamChips = () => { const r = el('div', 'ed-teams'); for (let t = 0; t < nTeams; t++) { const i = el('i', t === tool.team ? 'on' : ''); i.style.background = teamColor(t); i.title = 'Player ' + (t + 1);
+  const teamChips = () => { const r = el('div', 'ed-teams'); for (let t = 0; t < nTeams; t++) { const i = el('i', t === tool.team ? 'on' : ''); i.style.background = teamColor(t); i.title = '玩家 ' + (t + 1);
     i.onclick = () => { tool.team = t; myTeam = t; rebuildPalette(); }; r.appendChild(i); } return r; };
   if (edTab === 'place') buildPlaceTab(body, teamChips);
   else if (edTab === 'players') buildPlayersTab(body, teamChips);
   else buildMapTab(body);
   document.body.appendChild(p);
-  if (!byId('ed-handle')) { const h = el('button', null, '◀'); h.id = 'ed-handle'; h.title = 'Show / hide the editor'; h.onclick = () => setPanelOpen(!document.body.classList.contains('ed-open')); document.body.appendChild(h); }
+  if (!byId('ed-handle')) { const h = el('button', null, '◀'); h.id = 'ed-handle'; h.title = '展开或收起编辑面板'; h.onclick = () => setPanelOpen(!document.body.classList.contains('ed-open')); document.body.appendChild(h); }
   byId('ed-handle').textContent = document.body.classList.contains('ed-open') ? '◀' : '▶';
   selectByTool();
 }
@@ -228,43 +230,43 @@ function itemBtn(kind, key, label, visual){
 }
 function iconOf(key, emoji){ const sk = spriteKeyFor(key); if (sk) { const d = el('div', 'spr sprite-icon icon-' + sk); return d; } return el('span', 'em', emoji || '?'); }
 function buildPlaceTab(body, teamChips){
-  body.appendChild(el('h3', null, 'Place for')); body.appendChild(teamChips());
+  body.appendChild(el('h3', null, '放置对象所属玩家')); body.appendChild(teamChips());
   const cats = el('div', 'ed-cats'); const cur = tool.kind === 'select' ? 'select' : tool.kind;
   CATS.forEach(([k, e, t]) => { const b = el('button', cur === k ? 'on' : ''); b.appendChild(el('b', null, e)); b.appendChild(el('span', null, t));
     b.onclick = () => { edCat = k; if (k === 'select' || k === 'erase') setTool(k, null); else if (tool.kind !== k) setTool(k, k === 'terrain' ? 'FOREST' : k === 'unit' ? 'villager' : 'HOUSE'); rebuildPalette(); };
     cats.appendChild(b); });
   body.appendChild(cats);
   const grid = (title, items) => { body.appendChild(el('h3', null, title)); const g = el('div', 'ed-grid'); items.forEach(b => g.appendChild(b)); body.appendChild(g); };
-  if (cur === 'terrain') grid('Terrain', EDITOR_TERRAIN.map(t => { const sw = el('div', 'sw'); sw.style.background = (TCOL[TERRAIN[t]] && TCOL[TERRAIN[t]][0]) || '#4a8c2a';
-    return itemBtn('terrain', t, t[0] + t.slice(1).toLowerCase(), sw); }));
+  if (cur === 'terrain') grid('地形', EDITOR_TERRAIN.map(t => { const sw = el('div', 'sw'); sw.style.background = (TCOL[TERRAIN[t]] && TCOL[TERRAIN[t]][0]) || '#4a8c2a';
+    return itemBtn('terrain', t, TERRAIN_LABELS[t], sw); }));
   else if (cur === 'unit') {
-    grid('Units', EDITOR_UNITS.filter(u => !ANIMALS.has(u)).map(u => itemBtn('unit', u, UNITS[u].name, iconOf(u, UNITS[u].icon))));
-    grid('Animals', EDITOR_UNITS.filter(u => ANIMALS.has(u)).map(u => itemBtn('unit', u, UNITS[u].name, iconOf(u, UNITS[u].icon))));
-    body.appendChild(el('h3', null, 'Stance')); const st = el('div', 'ed-seg');
-    STANCES.forEach(k => { const b = el('button', tool.stance === k ? 'on' : '', { aggressive: 'Aggr.', defensive: 'Def.', standground: 'Hold', passive: 'Passive' }[k]); b.onclick = () => { tool.stance = k; ghostKey = ''; rebuildPalette(); }; st.appendChild(b); });
+    grid('单位', EDITOR_UNITS.filter(u => !ANIMALS.has(u)).map(u => itemBtn('unit', u, UNITS[u].name, iconOf(u, UNITS[u].icon))));
+    grid('动物', EDITOR_UNITS.filter(u => ANIMALS.has(u)).map(u => itemBtn('unit', u, UNITS[u].name, iconOf(u, UNITS[u].icon))));
+    body.appendChild(el('h3', null, '战斗姿态')); const st = el('div', 'ed-seg');
+    STANCES.forEach(k => { const b = el('button', tool.stance === k ? 'on' : '', { aggressive: '进攻', defensive: '防守', standground: '坚守原地', passive: '禁止攻击' }[k]); b.onclick = () => { tool.stance = k; ghostKey = ''; rebuildPalette(); }; st.appendChild(b); });
     body.appendChild(st);
   }
-  else if (cur === 'building') grid('Buildings', EDITOR_BLDGS.map(k => itemBtn('building', k, BLDGS[k].name, iconOf(k, BLDGS[k].icon))));
+  else if (cur === 'building') grid('建筑', EDITOR_BLDGS.map(k => itemBtn('building', k, BLDGS[k].name, iconOf(k, BLDGS[k].icon))));
   const hint = el('div', 'ed-hint');
-  hint.textContent = cur === 'select' ? 'Click and drag to select, as in the game — the panel on the right shows what you picked.'
-    : cur === 'erase' ? 'Click a unit or building to remove it, or a tile to clear it back to grass. Drag to sweep.'
-    : 'Click to place, drag to paint a row. Walls: drag a run. Right-drag pans, the wheel zooms — in 2D and 3D.';
+  hint.textContent = cur === 'select' ? '点击或拖动框选对象，右侧面板会显示选中对象的信息。'
+    : cur === 'erase' ? '点击可移除单位或建筑，也可将地块还原为草地。拖动可连续擦除。'
+    : '点击放置对象，拖动可连续绘制地形或铺设城墙。在二维和三维视图中，都可以按住右键拖动平移视野，滚动滚轮缩放。';
   body.appendChild(hint);
 }
 function buildPlayersTab(body, teamChips){
-  body.appendChild(el('h3', null, 'Player')); body.appendChild(teamChips());
+  body.appendChild(el('h3', null, '玩家')); body.appendChild(teamChips());
   const et = tool.team;
   const applyController = () => { controllers[et] = (controllers[et] === 'human') ? 'human' : ('ai:' + teamDiff[et]);
     if (typeof teamControllers !== 'undefined' && teamControllers) { teamControllers[et] = parseController(controllers[et]); if (typeof resetAIStates === 'function') resetAIStates(); } };
   const isAI = controllers[et] !== 'human';
-  body.appendChild(el('div', 'ed-sub', 'Player ' + (et + 1)));
-  body.appendChild(selectRow('Played by', ['human', 'ai'], isAI ? 'ai' : 'human', v => { controllers[et] = v === 'ai' ? 'ai:' + teamDiff[et] : 'human'; applyController(); rebuildPalette(); }));
-  if (isAI) body.appendChild(selectRow('Difficulty', ['easy', 'standard', 'hard'], teamDiff[et], v => { teamDiff[et] = v; controllers[et] = 'ai:' + v; applyController(); }));
-  const AGE_NAMES = ['Dark', 'Feudal', 'Castle'];
-  body.appendChild(selectRow('Age', AGE_NAMES, AGE_NAMES[(typeof teamAge !== 'undefined' && teamAge ? teamAge[et] : 0) || 0], v => { if (typeof setTeamAge === 'function') setTeamAge(et, AGE_NAMES.indexOf(v)); }));
-  body.appendChild(el('div', 'ed-sub', 'Stockpile'));
+  body.appendChild(el('div', 'ed-sub', '玩家 ' + (et + 1)));
+  body.appendChild(selectRow('控制方', ['human', 'ai'], isAI ? 'ai' : 'human', v => { controllers[et] = v === 'ai' ? 'ai:' + teamDiff[et] : 'human'; applyController(); rebuildPalette(); }, v => v === 'ai' ? '电脑' : '玩家'));
+  if (isAI) body.appendChild(selectRow('难度', ['easy', 'standard', 'hard'], teamDiff[et], v => { teamDiff[et] = v; controllers[et] = 'ai:' + v; applyController(); }, v => AI_LEVELS[v].name));
+  body.appendChild(selectRow('时代', AGES.map((_, i) => i), teamAge?.[et] ?? 0,
+    v => setTeamAge(et, Number(v)), i => AGES[i].name));
+  body.appendChild(el('div', 'ed-sub', '资源储备'));
   const rs = (typeof resources !== 'undefined' && resources && resources[et]) || {}, res = el('div', 'ed-res');
-  ['food', 'wood', 'gold', 'stone'].forEach(k => { const l = el('label'); l.title = k; l.appendChild(el('span', 'res-mini-icon icon-' + k)); const inp = el('input'); inp.type = 'number'; inp.min = 0; inp.value = rs[k] != null ? rs[k] : 0;
+  ['food', 'wood', 'gold', 'stone'].forEach(k => { const l = el('label'); l.title = resourceLabel(k); l.appendChild(el('span', 'res-mini-icon icon-' + k)); const inp = el('input'); inp.type = 'number'; inp.min = 0; inp.value = rs[k] != null ? rs[k] : 0;
     inp.onchange = () => { if (resources && resources[et]) resources[et][k] = Math.max(0, inp.value | 0); }; l.appendChild(inp); res.appendChild(l); });
   body.appendChild(res);
   // starting techs, by age (a Castle tech brings its Feudal prerequisite; dropping a prerequisite drops what needs it)
@@ -272,23 +274,23 @@ function buildPlayersTab(body, teamChips){
     if (on) { teamTechs[et] |= bit; const pre = TECH_PREREQ[key]; if (pre) teamTechs[et] |= (1 << UPGRADE_BITS[pre]); }
     else { teamTechs[et] &= ~bit; Object.entries(TECH_PREREQ).forEach(([dep, pre]) => { if (pre === key) teamTechs[et] &= ~(1 << UPGRADE_BITS[dep]); }); }
     rederiveTeamStats(et); rebuildPalette(); };
-  body.appendChild(el('h3', null, 'Techs'));
-  [[1, 'Feudal'], [2, 'Castle']].forEach(([age, name]) => { body.appendChild(el('div', 'ed-sub', name)); const g = el('div', 'ed-techs');
+  body.appendChild(el('h3', null, '科技'));
+  [1, 2].forEach(age => { body.appendChild(el('div', 'ed-sub', AGES[age].name)); const g = el('div', 'ed-techs');
     Object.keys(UPGRADES).filter(k => UPGRADES[k].age === age).forEach(k => { const on = !!(teamTechs && (teamTechs[et] & (1 << UPGRADE_BITS[k])));
-      const b = el('button', 'ed-chip' + (on ? ' sel' : ''), (on ? '✓ ' : '') + UPGRADES[k].name.replace(' Mail Armor', '').replace(' Armor', '')); b.title = UPGRADES[k].name + ' — ' + UPGRADES[k].desc; b.onclick = () => setTeamTech(k, !on); g.appendChild(b); });
+      const b = el('button', 'ed-chip' + (on ? ' sel' : ''), (on ? '✓ ' : '') + UPGRADES[k].name); b.title = UPGRADES[k].name + ' — ' + UPGRADES[k].desc; b.onclick = () => setTeamTech(k, !on); g.appendChild(b); });
     body.appendChild(g); });
   const all = el('div', 'ed-line'); all.style.marginTop = '8px';
-  [['All techs', () => { if (teamTechs) { Object.keys(UPGRADES).forEach(k => teamTechs[et] |= (1 << UPGRADE_BITS[k])); rederiveTeamStats(et); rebuildPalette(); } }],
-   ['No techs', () => { if (teamTechs) { teamTechs[et] = 0; rederiveTeamStats(et); rebuildPalette(); } }]].forEach(([t, fn]) => { const b = el('button', 'ed-b', t); b.style.flex = '1'; b.onclick = fn; all.appendChild(b); });
+  [['全部解锁', () => { if (teamTechs) { Object.keys(UPGRADES).forEach(k => teamTechs[et] |= (1 << UPGRADE_BITS[k])); rederiveTeamStats(et); rebuildPalette(); } }],
+   ['全部清除', () => { if (teamTechs) { teamTechs[et] = 0; rederiveTeamStats(et); rebuildPalette(); } }]].forEach(([t, fn]) => { const b = el('button', 'ed-b', t); b.style.flex = '1'; b.onclick = fn; all.appendChild(b); });
   body.appendChild(all);
 }
 function buildMapTab(body){
-  body.appendChild(el('h3', null, 'Map'));
+  body.appendChild(el('h3', null, '地图'));
   const curSize = MAP_SIZE_KEYS.find(k => MAP_SIZES[k] === MAP) || 'medium';
-  body.appendChild(selectRow('Size', MAP_SIZE_KEYS, curSize, v => { if (entities.length && !confirm('Change map size? This clears the current scene.')) { rebuildPalette(); return; } enterEditor(v); }));
-  body.appendChild(inputRow('Seed', editSeed, v => { editSeed = (parseInt(v, 10) || 1) >>> 0; rebuildPalette(); }));
+  body.appendChild(selectRow('地图大小', MAP_SIZE_KEYS, curSize, v => { if (entities.length && !confirm('更改地图大小将清空当前场景。确定更改吗？')) { rebuildPalette(); return; } enterEditor(v); }, v => MAP_SIZE_LABELS[v]));
+  body.appendChild(inputRow('随机种子', editSeed, v => { editSeed = (parseInt(v, 10) || 1) >>> 0; rebuildPalette(); }));
   const hint = el('div', 'ed-hint');
-  hint.innerHTML = 'Edit: click to place or paint, right/middle-drag to pan, wheel to zoom, arrows to pan, Space to Play.<br>Play: it is the game — select, order, and use its own buttons; Reset returns to the world as it was when you pressed Play.';
+  hint.innerHTML = '编辑时，点击可放置对象或绘制地形。按住鼠标右键或中键拖动，或用方向键平移视野。滚动滚轮缩放，按空格键试玩。<br>试玩时可以像正常游戏一样选择单位并下令。点击“重置”可恢复到开始试玩时的状态。';
   body.appendChild(hint);
 }
 
@@ -307,11 +309,11 @@ function addSection(p, title, btns){
   btns.forEach(b => g.appendChild(b));
   p.appendChild(g);
 }
-function selectRow(label, opts, cur, fn){
+function selectRow(label, opts, cur, fn, labelForValue){
   let row = document.createElement('div'); row.className = 'ed-row';
   let l = document.createElement('label'); l.textContent = label; row.appendChild(l);
-  let sel = document.createElement('select');
-  opts.forEach(o => { let op = document.createElement('option'); op.value = o; op.textContent = o; if (o === cur) op.selected = true; sel.appendChild(op); });
+  let sel = document.createElement('select'); sel.setAttribute('aria-label', label);
+  opts.forEach(o => { let op = document.createElement('option'); op.value = o; op.textContent = labelForValue(o); if (o === cur) op.selected = true; sel.appendChild(op); });
   sel.onchange = () => fn(sel.value);
   row.appendChild(sel); return row;
 }
@@ -413,7 +415,7 @@ function applyTool(tx, ty){
     if (typeof refreshPopulationCounts === 'function') refreshPopulationCounts();
   } else if (tool.kind === 'building'){
     // shared gate/tower/wall/regular placement; null = canPlace rejected it
-    if (!editorPlace(tool.key, tx, ty) && window.showMsg) showMsg("Can't build there");
+    if (!editorPlace(tool.key, tx, ty) && window.showMsg) showMsg('无法在这里建造');
   } else if (tool.kind === 'erase'){
     eraseAt(tx, ty);
   }
@@ -540,13 +542,13 @@ function restoreCheckpoint(){
 }
 
 function resetToAuthored(){
-  if (!restoreCheckpoint()){ if (window.showMsg) showMsg('Nothing to reset to — press Play first'); return; }
+  if (!restoreCheckpoint()){ if (window.showMsg) showMsg('请先试玩一次，才能恢复到试玩前的状态'); return; }
   updatePlayBtn(); rebuildPalette();
-  if (window.showMsg) showMsg('Reset to last Play');
+  if (window.showMsg) showMsg('已恢复到上次试玩前的状态');
 }
 
 function clearWorld(){
-  if (entities.length && !confirm('Clear the whole scene?')) return;
+  if (entities.length && !confirm('确定清空整个场景吗？')) return;
   enterEditor();
 }
 
@@ -656,7 +658,7 @@ function downloadJson(json, name){
 function exportScenario(){
   let spec = buildSpec();
   downloadJson(JSON.stringify(spec, null, 2), 'scenario.json');
-  if (window.showMsg) showMsg('Saved scenario.json (' + spec.entities.length + ' entities)');
+  if (window.showMsg) showMsg('已保存 scenario.json（' + spec.entities.length + ' 个对象）');
 }
 
 // The unified Save. 'full' → a lossless v3 snapshot (serializeGame) that
@@ -666,7 +668,7 @@ function exportScenario(){
 function saveGame(){
   if (saveDetail === 'full' && typeof serializeGame === 'function'){
     downloadJson(JSON.stringify(serializeGame()), 'aoe-game.json');
-    if (window.showMsg) showMsg('Saved full game (' + entities.length + ' entities)');
+    if (window.showMsg) showMsg('已保存完整存档（' + entities.length + ' 个对象）');
   } else {
     exportScenario();
   }
@@ -684,7 +686,7 @@ function loadScenarioFile(){
     r.onload = () => {
       let data;
       try { data = JSON.parse(r.result); }
-      catch (e) { if (window.showMsg) showMsg('Invalid game/scenario JSON'); console.error('[editor] load failed:', e); return; }
+      catch (e) { if (window.showMsg) showMsg('无法读取存档或场景，请检查 JSON 文件格式'); console.error('[editor] load failed:', e); return; }
       loadIntoEditor(data);
     };
     r.readAsText(f);
@@ -725,7 +727,7 @@ function loadIntoEditor(data){
     running = false; window.__editorPlaying = false; gameStarted = true; gamePaused = true;
     playCheckpoint = null; selected.length = 0;
     syncPlacing(); updatePlayBtn(); rebuildPalette();
-    if (window.showMsg) showMsg('Loaded saved game (' + entities.length + ' entities)');
+    if (window.showMsg) showMsg('已载入存档（' + entities.length + ' 个对象）');
   } else {
     loadEditorScenario(data);
   }
@@ -750,7 +752,7 @@ function loadEditorScenario(spec){
   playCheckpoint = null; selected.length = 0;
   syncPlacing();
   updatePlayBtn(); rebuildPalette();
-  if (window.showMsg) showMsg('Loaded scenario (' + (spec.entities ? spec.entities.length : 0) + ' entities)');
+  if (window.showMsg) showMsg('已载入场景（' + (spec.entities ? spec.entities.length : 0) + ' 个对象）');
 }
 
 // ----------------------------------------------------------------------- cursor
@@ -804,7 +806,7 @@ function drawEditorCursor(){
   X.globalAlpha = 1; X.fillStyle = '#fff'; X.font = 'bold 12px system-ui, sans-serif';
   X.textAlign = 'center'; X.strokeStyle = '#000'; X.lineWidth = 3;
   let ctr = worldToScreen(t.x + 0.5, t.y + 0.5);
-  let label = tool.kind === 'erase' ? 'erase' : tool.key;
+  let label = tool.kind === 'erase' ? '擦除' : TERRAIN_LABELS[tool.key];
   X.strokeText(label, ctr.x, ctr.y + 4); X.fillText(label, ctr.x, ctr.y + 4);
   X.restore();
 }

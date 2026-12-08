@@ -153,7 +153,7 @@ document.addEventListener('keydown',e=>{
     if (e.ctrlKey || e.metaKey) {
       if (selected.length > 0 && selected.every(s => s.team === myTeam)) {
         window.ctrlGroups[n] = selected.map(s => s.id);
-        showMsg('Control group ' + n + ' assigned (' + selected.length + ')');
+        showMsg('已将 ' + selected.length + ' 个对象编入第 ' + n + ' 组');
       }
       e.preventDefault();
       return;
@@ -169,7 +169,7 @@ document.addEventListener('keydown',e=>{
         window._lastGroupKey = n; window._lastGroupTime = performance.now();
         updateUI();
       } else {
-        showMsg('Control group ' + n + ' is empty');
+        showMsg('第 ' + n + ' 组为空');
       }
     }
     return;
@@ -207,44 +207,44 @@ document.addEventListener('keydown',e=>{
       else if(key==='w') { window.currentVillagerMenu = 'mil'; updateUI(); return; }
     } else if(window.currentVillagerMenu === 'eco') {
       // Hotkeys mirror the menu's importance order (see ui.js eco builds).
-      if(key==='q') { placing='HOUSE'; showMsg('Place House'); return; }
-      else if(key==='w') { placing='FARM'; showMsg('Place Farm'); return; }
-      else if(key==='e') { placing='LCAMP'; showMsg('Place Lumber Camp'); return; }
-      else if(key==='r') { placing='MILL'; showMsg('Place Mill'); return; }
-      else if(key==='t') { placing='MCAMP'; showMsg('Place Mining Camp'); return; }
-      else if(key==='y' && isUnlocked(myTeam,'MARKET')) { placing='MARKET'; showMsg('Place Market'); return; }
-      else if(key==='u' && !teamHasTC(myTeam)) { placing='TC'; showMsg('Place Town Center'); return; }
+      if(key==='q') { placing='HOUSE'; showMsg('选择地点建造'+BLDGS[placing].name); return; }
+      else if(key==='w') { placing='FARM'; showMsg('选择地点建造'+BLDGS[placing].name); return; }
+      else if(key==='e') { placing='LCAMP'; showMsg('选择地点建造'+BLDGS[placing].name); return; }
+      else if(key==='r') { placing='MILL'; showMsg('选择地点建造'+BLDGS[placing].name); return; }
+      else if(key==='t') { placing='MCAMP'; showMsg('选择地点建造'+BLDGS[placing].name); return; }
+      else if(key==='y' && isUnlocked(myTeam,'MARKET')) { placing='MARKET'; showMsg('选择地点建造'+BLDGS[placing].name); return; }
+      else if(key==='u' && !teamHasTC(myTeam)) { placing='TC'; showMsg('选择地点建造'+BLDGS[placing].name); return; }
     } else if(window.currentVillagerMenu === 'mil') {
       // Locked types are hidden from the menu, so their hotkeys are inert
       // (silent) too. E/R always place the BEST unlocked wall/gate material
       // — the stone versions replace the palisade slot at Feudal.
-      let tryPlace=(type,label)=>{
+      let tryPlace=type=>{
         if(!isUnlocked(myTeam,type))return;
-        placing=type; showMsg('Place '+label);
+        placing=type; showMsg('选择地点建造'+BLDGS[type].name);
       };
-      if(key==='q') { tryPlace('BARRACKS','Barracks'); return; }
+      if(key==='q') { tryPlace('BARRACKS'); return; }
       // W = best unlocked tower, matching the E/R wall convention below.
       else if(key==='w') {
-        if(isUnlocked(myTeam,'TOWER')) tryPlace('TOWER','Watch Tower');
-        else tryPlace('PTOWER','Palisade Watch Tower');
+        if(isUnlocked(myTeam,'TOWER')) tryPlace('TOWER');
+        else tryPlace('PTOWER');
         return;
       }
       else if(key==='e') {
-        if(isUnlocked(myTeam,'SWALL')) tryPlace('SWALL','Stone Wall');
-        else tryPlace('WALL','Palisade Wall');
+        if(isUnlocked(myTeam,'SWALL')) tryPlace('SWALL');
+        else tryPlace('WALL');
         return;
       }
       else if(key==='r') {
-        if(isUnlocked(myTeam,'SGATE')) tryPlace('SGATE','Stone Gate');
-        else tryPlace('GATE','Palisade Gate');
+        if(isUnlocked(myTeam,'SGATE')) tryPlace('SGATE');
+        else tryPlace('GATE');
         return;
       }
       // Palisade stays available in every age (AoE2) — on its own keys once
       // stone has taken the E/R slots.
-      else if(key==='t' && isUnlocked(myTeam,'SWALL')) { tryPlace('WALL','Palisade Wall'); return; }
-      else if(key==='y' && isUnlocked(myTeam,'SWALL')) { tryPlace('GATE','Palisade Gate'); return; }
-      else if(key==='u' && isUnlocked(myTeam,'TOWER')) { tryPlace('PTOWER','Palisade Watch Tower'); return; }
-      else if(key==='i') { tryPlace('CASTLE','Castle'); return; }
+      else if(key==='t' && isUnlocked(myTeam,'SWALL')) { tryPlace('WALL'); return; }
+      else if(key==='y' && isUnlocked(myTeam,'SWALL')) { tryPlace('GATE'); return; }
+      else if(key==='u' && isUnlocked(myTeam,'TOWER')) { tryPlace('PTOWER'); return; }
+      else if(key==='i') { tryPlace('CASTLE'); return; }
     }
   }
 
@@ -368,16 +368,16 @@ function finalizeWallDrag(){
 
   let vils = selected.filter(s=>s.type==='unit'&&s.utype==='villager'&&s.team===myTeam);
   if(vils.length===0){
-    showMsg('Select a villager to build!');
+    showMsg('请先选择一名村民进行建造！');
     placing=null;
     return;
   }
   // An all-red or unaffordable drag keeps placement and the builders, as doPlace does.
   let dragTiles = getWallElbowTiles(start, corner, end);
-  if(!dragTiles.some(t => canPlace(placing, t.x, t.y, myTeam))){ refuseMsg('Can\'t build here!'); return; }
+  if(!dragTiles.some(t => canPlace(placing, t.x, t.y, myTeam))){ refuseMsg('此处无法建造！'); return; }
   // (an upgrade drag is priced net of the palisade refund: left to the sim)
   if(!dragTiles.some(t => stoneCounterpartAt(t.x, t.y, placing, myTeam)) && !canAfford(myTeam, effectiveBuildCost(placing))){
-    refuseMsg('Not enough resources!'); return;
+    refuseMsg('资源不足！'); return;
   }
   // Mutation half is execWallDrag (js/commands.js), run at the scheduled
   // tick — start/corner/end are already world tiles.
@@ -896,10 +896,10 @@ C.addEventListener('touchend',e=>{
         // connected run for bulk actions (Upgrade to Stone).
         if(tappedWallB.complete){
           selected=collectCompletedWallRun(tappedWallB);
-          showMsg(selected.length+' wall segment'+(selected.length>1?'s':'')+' selected');
+          showMsg('已选中 '+selected.length+' 段城墙');
         } else {
           selected=collectUnfinishedWallChain(tappedWallB);
-          showMsg(selected.length+' wall foundation'+(selected.length>1?'s':'')+' selected');
+          showMsg('已选中 '+selected.length+' 段城墙地基');
         }
         updateUI();
         touchLastTapTime=0;
@@ -1036,7 +1036,7 @@ window.undoLastAction = function(){
     if(fs.length) requestDeleteOwned(fs.map(b=>b.id));
     sendUnitsBack(u.prev);
     selected = (u.prev||[]).map(p=>entitiesById.get(p.id)).filter(e=>e && e.hp>0);
-    if(window.showMsg) showMsg(fs.length+' wall segment'+(fs.length===1?'':'s')+' cancelled');
+    if(window.showMsg) showMsg('已取消 '+fs.length+' 段城墙');
     if(window.playSound) window.playSound('click');
     updateUI();
     return;
@@ -1046,7 +1046,7 @@ window.undoLastAction = function(){
     if(f) requestDeleteOwned([f.id]);    // the existing cancel-build refund path
     sendUnitsBack(u.prev);
     selected = (u.prev||[]).map(p=>entitiesById.get(p.id)).filter(e=>e && e.hp>0);
-    if(window.showMsg) showMsg('Construction cancelled');
+    if(window.showMsg) showMsg('已取消建造');
     if(window.playSound) window.playSound('click');
     updateUI();
     return;
@@ -1056,7 +1056,7 @@ window.undoLastAction = function(){
   // re-select them, per the request.
   let back = sendUnitsBack(u.prev);
   selected = back.map(p=>entitiesById.get(p.id)).filter(Boolean);
-  if(window.showMsg) showMsg('Order undone');
+  if(window.showMsg) showMsg('已撤销指令');
   if(window.playSound) window.playSound('click');
   updateUI();
 };
@@ -1107,7 +1107,7 @@ function garrisonLoadTap(sx, sy){
   let c = window.settingGarrison != null ? entitiesById.get(window.settingGarrison) : null;
   if(!c || c.hp<=0 || ramSeatsFree(c)<=0){
     window.settingGarrison = null;
-    if(typeof showMsg==='function' && c) showMsg('Garrison full');
+    if(typeof showMsg==='function' && c) showMsg('驻扎位置已满');
     updateUI();
     return;
   }
@@ -1123,8 +1123,8 @@ function garrisonLoadTap(sx, sy){
 // Feedback string for a guard/escort/ground flag — shared by both flag-drop
 // paths so the wording can't drift.
 function guardFlagMsg(tgt){
-  if(!tgt) return 'Guarding position';
-  return tgt.type==='unit' ? 'Escorting' : 'Guarding '+(BLDGS[tgt.btype]?BLDGS[tgt.btype].name:'building');
+  if(!tgt) return '正在坚守阵地';
+  return tgt.type==='unit' ? '正在护送目标' : '正在守卫'+(BLDGS[tgt.btype]?BLDGS[tgt.btype].name:'建筑');
 }
 // Resolve and submit a guard flag at a screen point — the ONE guard-drop
 // path, shared by the touch tap and desktop click handlers. A tap on a
@@ -1795,7 +1795,7 @@ function doSelect(sx,sy,shift){
     }
   } else {
     if (selected.length > 0 && selected[0].team === myTeam) {
-      showMsg("Use Right-Click (or Ctrl+Click on Mac) to move/command units!");
+      showMsg("右键点击即可指挥单位移动或执行操作（Mac 可按住 Ctrl 点击）。");
     }
     selected=[];
   }
@@ -1899,14 +1899,14 @@ function doCommand(sx,sy){
 
     feedbackFor(myTeam, () => {
       if(rTarget){
-        showMsg('Rally point set to '+ BLDGS[rTarget.btype].name);
+        showMsg('集结点已设为'+ BLDGS[rTarget.btype].name);
       } else {
         let t0=map[tile.y]&&map[tile.y][tile.x];
         if(t0&&(t0.t===TERRAIN.FOREST||t0.t===TERRAIN.GOLD||t0.t===TERRAIN.STONE||t0.t===TERRAIN.BERRIES||t0.t===TERRAIN.FARM)){
-          let resNames={[TERRAIN.FOREST]:'wood',[TERRAIN.GOLD]:'gold',[TERRAIN.STONE]:'stone',[TERRAIN.BERRIES]:'food',[TERRAIN.FARM]:'food (farm)'};
-          showMsg('Rally point set to gather '+resNames[t0.t]);
+          let resNames={[TERRAIN.FOREST]:'木材',[TERRAIN.GOLD]:'黄金',[TERRAIN.STONE]:'石料',[TERRAIN.BERRIES]:'食物',[TERRAIN.FARM]:'食物（农田）'};
+          showMsg('新单位将前往采集'+resNames[t0.t]);
         } else {
-          showMsg('Rally point set to location');
+          showMsg('已在此处设置集结点');
         }
       }
       // Local-only click feedback — viewer cosmetic, never part of sim state
@@ -2080,17 +2080,17 @@ function refuseMsg(m){ showMsg(m); if(window.playSound) playSound('error'); retu
 // Viewer-side pre-check mirroring placeBuilding (the sim still decides): true = refused, with its toast.
 function refusePlacement(btype,x,y){
   if(!canPlace(btype,x,y,myTeam,window.__editorMode,window.__editorMode) || (btype==='TC' && teamHasTC(myTeam)))
-    return refuseMsg('Can\'t build here!');
+    return refuseMsg('此处无法建造！');
   if(stoneCounterpartAt(x,y,btype,myTeam)) return false;
   let plan=resolveBuildingPlacement(btype,x,y,myTeam);
   let cost=effectiveBuildCost(btype,(isGateBtype(btype)||isTowerBtype(btype))?plan.replaced:null);
-  return !canAfford(myTeam,cost) && refuseMsg('Not enough resources!');
+  return !canAfford(myTeam,cost) && refuseMsg('资源不足！');
 }
 function doPlace(sx,sy){
   let tile=screenToTile(sx,sy);
   let vils = selected.filter(s=>s.type==='unit'&&s.utype==='villager'&&s.team===myTeam);
   if(vils.length===0){
-    showMsg('Select a villager to build!');
+    showMsg('请先选择一名村民进行建造！');
     placing=null;
     return;
   }
@@ -2114,7 +2114,7 @@ function doPlace(sx,sy){
     // classic stays AoE2-sticky.
     deselectAfterTask();
   } else {
-    showMsg('Place next foundation (release Shift to finish)');
+    showMsg('请选择下一处地基的位置，松开 Shift 结束');
   }
 }
 
@@ -2204,10 +2204,10 @@ function doubleSelectAt(sx, sy){
   if (wallB) {
     if (wallB.complete) {
       selected = collectCompletedWallRun(wallB);
-      showMsg(selected.length + ' wall segment' + (selected.length > 1 ? 's' : '') + ' selected');
+      showMsg('已选中 ' + selected.length + ' 段城墙');
     } else {
       selected = collectUnfinishedWallChain(wallB);
-      showMsg(selected.length + ' wall foundation' + (selected.length > 1 ? 's' : '') + ' selected');
+      showMsg('已选中 ' + selected.length + ' 段城墙地基');
     }
     updateUI();
   }

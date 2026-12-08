@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Icon Studio — Age of Epochs</title>
+<title>图标工作室 · 纪元时代</title>
 <style>
   /* Icon studio: every HUD icon posed from the game's own 3D models (js/pov3d.js builders, the lab3d hooks), rendered
      large and brought down to the sprite cell. Each card: the current sheet icon beside the new render. */
@@ -21,7 +21,7 @@
 </style>
 </head>
 <body>
-<div id="ic-bar"><strong>Icon Studio</strong><span id="ic-status">loading…</span><button id="ic-bg">dark background</button></div>
+<div id="ic-bar"><strong>图标工作室</strong><span id="ic-status">加载中…</span><button id="ic-bg">切换深色背景</button></div>
 <div id="ic-grid"></div>
 
 <script src="js/page-shell.js"></script>
@@ -349,7 +349,7 @@ const INNER = 5, STEP = 0.035;   // inner line px (at SIZE), and the depth step 
     card.append(k, pair); grid.appendChild(card);
   }
   document.getElementById('ic-bg').onclick = () => document.querySelectorAll('.ic-pair').forEach(p => p.classList.toggle('dark'));
-  document.getElementById('ic-status').textContent = Object.keys(ICONS).length + ' icons';
+  document.getElementById('ic-status').textContent = Object.keys(ICONS).length + ' 个图标';
   window.__iconsReady = true;
 })();
 </script>

@@ -5,10 +5,10 @@
 // Nothing here is read by the sim.
 
 const LEARN_LESSONS = [
-  { id: 'learn-1', file: 'scenarios/learn/1-marching.js', title: 'Marching and Fighting', blurb: 'Select, move and fight' },
-  { id: 'learn-2', file: 'scenarios/learn/2-feeding.js',  title: 'Feeding the Army',      blurb: 'Villagers, houses and gathering' },
-  { id: 'learn-3', file: 'scenarios/learn/3-training.js', title: 'Training the Troops',   blurb: 'Barracks, soldiers and defense' },
-  { id: 'learn-4', file: 'scenarios/learn/4-research.js', title: 'Research and Technology', blurb: 'Technologies and the Feudal Age' },
+  { id: 'learn-1', file: 'scenarios/learn/1-marching.js', title: '行军与战斗', blurb: '选择部队、行军并攻击敌人' },
+  { id: 'learn-2', file: 'scenarios/learn/2-feeding.js',  title: '军队的补给', blurb: '训练村民、建造住房、采集资源' },
+  { id: 'learn-3', file: 'scenarios/learn/3-training.js', title: '训练部队', blurb: '建造兵营、训练士兵、保卫村庄' },
+  { id: 'learn-4', file: 'scenarios/learn/4-research.js', title: '研究科技', blurb: '研究科技，迈入封建时代' },
 ];
 
 function learnDone(){ try { return JSON.parse(localStorage.getItem('aoeLearnDone') || '[]'); } catch (e) { return []; } }
@@ -56,7 +56,7 @@ async function startLesson(id){
   if (!l) return;
   let spec;
   try { spec = JSON.parse(JSON.stringify(await loadLessonScript(l))); } // (a fresh copy: startScenario resolves trigger names in place)
-  catch (e) { console.error('[learn] load failed:', e); showMsg('Could not load the lesson'); return; }
+  catch (e) { console.error('[learn] load failed:', e); showMsg('教程加载失败'); return; }
   if (netRole) leaveMpSession();
   let speedSel = document.querySelector('input[name="gamespeed"]:checked');
   setGameSpeed(speedSel ? parseFloat(speedSel.value) : 2);
@@ -74,12 +74,12 @@ const scnView = { lesson: null, key: '', logN: 0, camN: 0, collapsed: false, ope
 // Control words differ by input: touch, the mobile skin's click-to-command
 // desktop, and classic's AoE2 left-select / right-command.
 const SCN_PHRASES = {
-  touch:   { click: 'tap', Click: 'Tap', order: 'tap', Order: 'Tap', pan: 'drag the map with one finger',
-             box: 'press and hold on empty ground, then drag a box around them', zoom: 'pinch' },
-  click:   { click: 'click', Click: 'Click', order: 'click', Order: 'Click', pan: 'use the arrow keys (or swipe two fingers on a trackpad)',
-             box: 'drag a box around them with the mouse', zoom: 'use the scroll wheel' },
-  classic: { click: 'left-click', Click: 'Left-click', order: 'right-click', Order: 'Right-click', pan: 'use the arrow keys',
-             box: 'drag a box around them with the left mouse button', zoom: 'use the scroll wheel' },
+  touch:   { click: '轻点', Click: '轻点', order: '轻点', Order: '轻点', pan: '用一根手指拖动地图',
+             box: '长按空地，再拖动方框圈住他们', zoom: '双指捏合或张开' },
+  click:   { click: '点击', Click: '点击', order: '点击', Order: '点击', pan: '按方向键移动视野，也可以在触控板上用双指滑动',
+             box: '按住鼠标拖出方框，圈住他们', zoom: '滚动鼠标滚轮' },
+  classic: { click: '用鼠标左键点击', Click: '用鼠标左键点击', order: '右键点击', Order: '右键点击', pan: '按方向键移动视野',
+             box: '按住鼠标左键拖出方框，圈住他们', zoom: '滚动鼠标滚轮' },
 };
 function scnInputMode(){
   let touch = lastTouchTime > 0 || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -93,12 +93,16 @@ function scnText(s){
 // The card opens in full on each new message, then folds itself to a one-line task bar after a reading time
 // (~200 words a minute, at least 6s). Opened by hand, it stays open until closed.
 function toggleScenarioCard(){ scnView.collapsed = !scnView.collapsed; scnView.openUntil = Infinity; scnView.key = ''; updateScenarioUI(); }
-function readMs(text){ return Math.max(6000, String(text).split(/\s+/).length * 300 + 2000); }
+function readMs(text){
+  // Count each Han character and each space-delimited word in custom scenarios.
+  const units = String(text).match(/[\p{Script=Han}]|[^\s\p{Script=Han}\p{P}]+/gu) || [];
+  return Math.max(6000, units.length * 300 + 2000);
+}
 // The bar's line: the step's authored task, else the message's last sentence (lessons end on the instruction).
 function taskLine(m){
   if (!m) return '';
   if (m.task) return scnText(m.task);
-  let s = scnText(m.text).match(/[^.!?]+[.!?]*/g) || [''];
+  let s = scnText(m.text).match(/[^.!?。！？]+[.!?。！？]*/g) || [''];
   return s[s.length - 1].trim();
 }
 
@@ -130,14 +134,14 @@ function updateScenarioUI(){
   card.classList.toggle('collapsed', scnView.collapsed);
   let last = st.log[st.log.length - 1];
   // Folded: the head IS the task bar; open: the lesson's title over the full message and objectives.
-  byId('scn-title').textContent = scnView.collapsed ? (taskLine(last) || scenarioScript.title || '') : (scenarioScript.title || 'Objectives');
+  byId('scn-title').textContent = scnView.collapsed ? (taskLine(last) || scenarioScript.title || '') : (scenarioScript.title || '任务目标');
   let doneN = goals.filter(o => st.obj[o.id] === 2).length;
   byId('scn-count').textContent = goals.length ? doneN + '/' + goals.length : '';
   byId('scn-chev').textContent = scnView.collapsed ? '▾' : '▴';
   let txt = byId('scn-text');
   txt.innerHTML = '';
   if (last) {
-    if (last.who) { let w = document.createElement('b'); w.textContent = last.who + ': '; txt.appendChild(w); }
+    if (last.who) { let w = document.createElement('b'); w.textContent = last.who + '：'; txt.appendChild(w); }
     txt.appendChild(document.createTextNode(scnText(last.text)));
   }
   let ul = byId('scn-goals');
@@ -239,14 +243,14 @@ function scnUiMet(c, key){
 function lessonActive(){ return !!(scnView.lesson && scenarioScript); }
 function scenarioEndLine(iWon){
   if (!scenarioScript) return null;
-  return iWon ? 'Lesson complete: ' + (scenarioScript.title || '') : 'The lesson was lost. Try again!';
+  return iWon ? '已完成课程：' + (scenarioScript.title || '') : '本课挑战失败，再试一次吧！';
 }
 // Shown under See Map on a lesson's end screen: the next lesson, or a retry.
 function scenarioEndButtonLabel(iWon){
   if (!lessonActive()) return null;
-  if (!iWon) return 'Try Again';
+  if (!iWon) return '重试';
   let i = LEARN_LESSONS.findIndex(l => l.id === scnView.lesson);
-  return i >= 0 && i + 1 < LEARN_LESSONS.length ? 'Next Lesson' : 'Done';
+  return i >= 0 && i + 1 < LEARN_LESSONS.length ? '下一课' : '完成';
 }
 function scenarioEndButton(){
   let iWon = didIWin(), i = LEARN_LESSONS.findIndex(l => l.id === scnView.lesson);

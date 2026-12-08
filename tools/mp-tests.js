@@ -349,7 +349,7 @@ async function assertChecksumsAgree(pages){
     await advances(host, 'host after the drop'); await advances(gB, 'guest B after the drop');
     for (const [p, who] of [[host, 'host'], [gB, 'guest B']]) {
       const txt = await bannerText(p);
-      if (!txt.includes('disconnected')) throw new Error(who + ' banner: "' + txt + '"');
+      if (!txt.includes('已掉线')) throw new Error(who + ' banner: "' + txt + '"');
     }
     log('   [3p] playing on after the drop');
 
@@ -366,7 +366,7 @@ async function assertChecksumsAgree(pages){
     await gB.evaluate(() => setMatchPause(true));
     for (const p of [host, gA, gB]) await p.waitForFunction(() => manualPause && gamePaused, { timeout: 15000 });
     const pauseText = await gA.evaluate(() => document.getElementById('mp-disconnect-text').textContent);
-    if (!pauseText.includes('paused the game')) throw new Error('pause notice: ' + pauseText);
+    if (!pauseText.includes('暂停了对局')) throw new Error('pause notice: ' + pauseText);
     await gA.evaluate(() => setMatchPause(false));
     for (const p of [host, gA, gB]) await p.waitForFunction(() => !manualPause && !gamePaused, { timeout: 15000 });
     await advances(host, 'host after resume');
@@ -392,7 +392,7 @@ async function assertChecksumsAgree(pages){
     await host.waitForFunction(() => disconnectedPause && gamePaused, { timeout: 15000 });
     await gB.waitForFunction(() => waitingHold && gamePaused, { timeout: 15000 });
     const holdText = await gB.evaluate(() => document.getElementById('mp-disconnect-text').textContent);
-    if (!holdText.includes('Waiting for')) throw new Error('guest B hold notice: ' + holdText);
+    if (!holdText.includes('正在等待')) throw new Error('guest B hold notice: ' + holdText);
     gA = await newGamePage(joinQuery);
     await gA.waitForFunction(() => lockstepActive && gameStarted && myTeam !== 0, { timeout: 30000 });
     for (const p of [host, gA, gB]) await p.waitForFunction(() => !gamePaused, { timeout: 15000 });
@@ -416,7 +416,7 @@ async function assertChecksumsAgree(pages){
     await host.waitForTimeout(3000);
     await advances(gB, 'guest B under idle');
     const idle = await gB.evaluate(s => ({ type: teamControllers[s].type, banner: document.getElementById('mp-missing-text').textContent }), seatA);
-    if (idle.type !== 'human' || !idle.banner.includes('rejoin any time')) throw new Error('idle policy: ' + JSON.stringify(idle));
+    if (idle.type !== 'human' || !idle.banner.includes('可随时重连')) throw new Error('idle policy: ' + JSON.stringify(idle));
     // …while under 'ai' the same overdue minute hands it over.
     await host.evaluate(s => { setMpDropPolicy('ai'); missingSince.set(s, performance.now() - STAND_IN_AFTER_MS - 5000); }, seatA);
     for (const p of [host, gB]) await p.waitForFunction(s => teamControllers[s].type === 'ai' && teamControllers[s].standIn, seatA, { timeout: 15000 });
@@ -555,7 +555,7 @@ async function assertChecksumsAgree(pages){
     await gB.close();
     await host.waitForFunction(() => missingSeats.includes(2), { timeout: 15000 });
     const st = await host.evaluate(() => ({ paused: gamePaused, awaits: townAwaits(2), human: teamControllers[1].type, txt: document.getElementById('mp-missing-text').textContent }));
-    if (st.paused || st.awaits || st.human !== 'human' || !st.txt.includes('rejoin any time')) throw new Error('after the drop: ' + JSON.stringify(st));
+    if (st.paused || st.awaits || st.human !== 'human' || !st.txt.includes('可随时重连')) throw new Error('after the drop: ' + JSON.stringify(st));
     await host.evaluate(() => standInForMissing());   // (the AI must not take a town its other player still runs)
     await order(gA, { id: vils[0].id, x: vils[0].x, y: vils[0].y - 4 });
     await host.waitForTimeout(3000);

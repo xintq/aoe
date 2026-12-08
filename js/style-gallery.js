@@ -138,7 +138,7 @@
       ents.push(b);
     });
     let half = (stages.length - 1) * step / 2;
-    gallery.push({ kind: 'building', ents, label: 'Farm stages (ripe → harvested → exhausted)',
+    gallery.push({ kind: 'building', ents, label: '农田状态（成熟 → 收割 → 耗尽）',
                    anchor: ents[0], gateType: 'FARM',
                    aimX: p.x + half + fw / 2, aimY: p.y - half + fw / 2,
                    aimTx: 450, rowH: 240 });
@@ -148,12 +148,12 @@
   // visual tech ladder. Techs/age are FORCED per column at draw time (see the
   // equipRow branch in frame), so the row ignores the header tech checkboxes.
   const EQUIP_COLS = [
-    { label: 'base',    techs: [] },
-    { label: 'forging', techs: ['forging'] },
-    { label: '+scale',  techs: ['forging','scale_armor'] },
-    { label: '+chain',  techs: ['forging','scale_armor','chain_mail'] },
-    { label: '+iron',   techs: ['forging','iron_casting','scale_armor','chain_mail'] },
-    { label: 'all',     techs: ['forging','iron_casting','scale_armor','chain_mail','fletching'] },
+    { label: '基础',    techs: [] },
+    { label: '锻造', techs: ['forging'] },
+    { label: '加鳞甲',  techs: ['forging','scale_armor'] },
+    { label: '加锁子甲',  techs: ['forging','scale_armor','chain_mail'] },
+    { label: '加铸铁',   techs: ['forging','iron_casting','scale_armor','chain_mail'] },
+    { label: '全科技',     techs: ['forging','iron_casting','scale_armor','chain_mail','fletching'] },
   ];
   const mkEquipRow = (utype) => {
     let row = [];
@@ -167,33 +167,33 @@
       row.push(u);
     }
     gallery.push({ kind: 'unitrow', ents: row, equipRow: true,
-                   label: (UNITS[utype].name || utype) + ' — tech ladder', gateType: utype });
+                   label: (UNITS[utype].name || utype) + ' · 科技升级', gateType: utype });
   };
 
   // Villager task row: work-swing/tool/carry anims only run with a real
   // task + at-site state, which mkU's dummy 'gallery' task never triggers.
   // gatherX/Y = own tile so the at-site gate passes.
   const VIL_TASKS = [
-    { label: 'chop',   set: u => { u.task='chop';       u.gatherX=Math.floor(u.x); u.gatherY=Math.floor(u.y); } },
-    { label: 'gold',   set: u => { u.task='mine_gold';  u.gatherX=Math.floor(u.x); u.gatherY=Math.floor(u.y); } },
-    { label: 'stone',  set: u => { u.task='mine_stone'; u.gatherX=Math.floor(u.x); u.gatherY=Math.floor(u.y); } },
-    { label: 'build',  set: u => { u.task='build'; } },
-    { label: 'forage', set: u => { u.task='forage'; } },
-    { label: 'farm',   set: u => { u.task='farm'; } },
+    { label: '伐木',   set: u => { u.task='chop';       u.gatherX=Math.floor(u.x); u.gatherY=Math.floor(u.y); } },
+    { label: '黄金',   set: u => { u.task='mine_gold';  u.gatherX=Math.floor(u.x); u.gatherY=Math.floor(u.y); } },
+    { label: '石料',  set: u => { u.task='mine_stone'; u.gatherX=Math.floor(u.x); u.gatherY=Math.floor(u.y); } },
+    { label: '建造',  set: u => { u.task='build'; } },
+    { label: '采集', set: u => { u.task='forage'; } },
+    { label: '耕作',   set: u => { u.task='farm'; } },
     // Butchering runs off a REAL carcass target (the carcassTarget anim +
     // harvest-range gate need a live entity) — drawn as a cell prop.
-    { label: 'butcher', set: u => { let c = createUnit('sheep_carcass', u.x + 0.7, u.y + 0.18, 0);
+    { label: '屠宰', set: u => { let c = createUnit('sheep_carcass', u.x + 0.7, u.y + 0.18, 0);
                                     u.target = c.id; u.__prop = c; } },
   ];
   // Every carry variant the drop-off walk can show (what food looks like
   // depends on its source: sheep wool bundle / wheat sheaf / berries).
   const VIL_CARRIES = [
-    { label: 'wood',    set: u => { u.task='gallery'; u.carrying=10; u.carryType='wood'; } },
-    { label: 'gold',    set: u => { u.task='gallery'; u.carrying=10; u.carryType='gold'; } },
-    { label: 'stone',   set: u => { u.task='gallery'; u.carrying=10; u.carryType='stone'; } },
-    { label: 'meat',    set: u => { u.task='gallery'; u.carrying=10; u.carryType='food'; u.foodSrc='meat'; } },
-    { label: 'wheat',   set: u => { u.task='gallery'; u.carrying=10; u.carryType='food'; u.foodSrc='wheat'; } },
-    { label: 'berries', set: u => { u.task='gallery'; u.carrying=10; u.carryType='food'; u.foodSrc='berries'; } },
+    { label: '木材',    set: u => { u.task='gallery'; u.carrying=10; u.carryType='wood'; } },
+    { label: '黄金',    set: u => { u.task='gallery'; u.carrying=10; u.carryType='gold'; } },
+    { label: '石料',   set: u => { u.task='gallery'; u.carrying=10; u.carryType='stone'; } },
+    { label: '肉',    set: u => { u.task='gallery'; u.carrying=10; u.carryType='food'; u.foodSrc='meat'; } },
+    { label: '小麦',   set: u => { u.task='gallery'; u.carrying=10; u.carryType='food'; u.foodSrc='wheat'; } },
+    { label: '浆果', set: u => { u.task='gallery'; u.carrying=10; u.carryType='food'; u.foodSrc='berries'; } },
   ];
   const mkVilRow = (tasks, label) => {
     let row = [];
@@ -212,22 +212,22 @@
   const mkHeader = (key, label) => gallery.push({ kind: 'header', key, label, rowH: 64 });
 
   // ---- Gallery composition: themed sections, top to bottom ----
-  mkHeader('villagers', 'Villagers');
-  mkU('villager', { female: false, label: 'Villager (male)' });
-  mkU('villager', { female: true,  label: 'Villager (female)' });
-  mkVilRow(VIL_TASKS, 'Villager tasks');
-  mkVilRow(VIL_CARRIES, 'Villager carrying');
-  mkHeader('soldiers', 'Soldiers');
+  mkHeader('villagers', '村民');
+  mkU('villager', { female: false, label: '男村民' });
+  mkU('villager', { female: true,  label: '女村民' });
+  mkVilRow(VIL_TASKS, '村民工作');
+  mkVilRow(VIL_CARRIES, '村民搬运');
+  mkHeader('soldiers', '士兵');
   // each soldier's facing row is followed by its visual tech ladder
   ['militia','spearman','archer','scout','knight'].forEach(u => { mkU(u); mkEquipRow(u); });
-  mkHeader('animals', 'Animals & vehicles');
+  mkHeader('animals', '动物与车辆');
   ['ram','tradecart','sheep','bear'].forEach(u => mkU(u));
-  mkHeader('buildings', 'Buildings');
+  mkHeader('buildings', '建筑');
   ['TC','HOUSE','MILL','LCAMP','MCAMP','MARKET','FARM','BARRACKS'].forEach(t => t === 'FARM' ? mkFarmStages() : mkB(t));
-  mkHeader('forts', 'Fortifications');
+  mkHeader('forts', '防御工事');
   ['TOWER','PTOWER','WALL','GATE','SWALL','SGATE'].forEach(t => mkB(t));
-  mkFort('SWALL', 'SGATE', 'TOWER', 'Stone fortification (walls + gates + towers)');
-  mkFort('WALL', 'GATE', 'PTOWER', 'Palisade fortification (walls + gates + towers)');
+  mkFort('SWALL', 'SGATE', 'TOWER', '石制防线（石墙、石门与瞭望塔）');
+  mkFort('WALL', 'GATE', 'PTOWER', '木制防线（木栅墙、木栅门与木制瞭望塔）');
 
   // LAST, after the FULL composition (a mid-list pass misses every
   // specimen created below it — soldiers kept their id-seeded phases,
@@ -311,7 +311,7 @@
 
   // Arrow = the facing's SCREEN direction (world dir through the iso
   // projection: world S renders straight down-screen, world E right, …)
-  const DIR_LABELS = ['SE ↘','S ↓','SW ↙','W ←','NW ↖','N ↑','NE ↗','E →'];
+  const DIR_LABELS = ['东南 ↘','南 ↓','西南 ↙','西 ←','西北 ↖','北 ↑','东北 ↗','东 →'];
   const DIRV = [[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]]; // rough world vectors per dir
 
   function frame(){

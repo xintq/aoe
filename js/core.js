@@ -147,16 +147,20 @@ function sameSide(t1, t2){
 // never an enemy in this sense; bears/sheep have utype-based handling).
 function isEnemyOf(team, e){ return isPlayerTeam(e.team) && !sameSide(team, e.team); }
 
+const RESOURCE_NAMES = { food: '食物', wood: '木材', gold: '黄金', stone: '石料',
+  f: '食物', w: '木材', g: '黄金', s: '石料' };
+function resourceLabel(key){ return RESOURCE_NAMES[key] || key; }
+
 // ---- AGES ----
 // AoE2-lite age progression. teamAge[t] = 0 (Dark) / 1 (Feudal) / 2
 // (Castle). SIM state with the full teamAlliance treatment: snapshots,
 // resync, save, checksum. Advancing is Town Center research (see execResearch,
 // js/commands.js, and updateBuildingResearch in js/logic.js).
 const AGES = [
-  {key:'dark',   name:'Dark Age'},
+  {key:'dark',   name:'黑暗时代'},
   // Research times match AoE2 (DE): Feudal 130s, Castle 160s (30 ticks/game-s).
-  {key:'feudal', name:'Feudal Age', cost:{f:500},         researchTicks:T30(3900)},
-  {key:'castle', name:'Castle Age', cost:{f:800, g:200},  researchTicks:T30(4800)}
+  {key:'feudal', name:'封建时代', cost:{f:500},         researchTicks:T30(3900)},
+  {key:'castle', name:'城堡时代', cost:{f:800, g:200},  researchTicks:T30(4800)}
 ];
 // Minimum age index per unit/building type; absent => available from Dark.
 const AGE_REQ = {
@@ -298,33 +302,33 @@ function ageBonus(team){ return teamAge && isPlayerTeam(team) ? teamAge[team] : 
 // and live hook is unchanged — only the trigger moved from age-up to research.
 const UPGRADES = {
   // -- Feudal --
-  forging: {age:1, cost:{f:150}, researchTicks:T30(1500), name:'Forging', desc:'Infantry and cavalry +1 attack', apply(team){
+  forging: {age:1, cost:{f:150}, researchTicks:T30(1500), name:'锻造', desc:'步兵和骑兵的攻击力 +1。', apply(team){
     entities.forEach(u => { if (u.type==='unit' && u.team===team && u.hp>0 && FORGE_UNITS.has(u.utype)) u.atk += 1; });
   }},
-  scale_armor: {age:1, cost:{f:100}, researchTicks:T30(1200), name:'Scale Mail Armor', desc:'Military units +1/+1 armor'}, // live: damageEntity
-  fletching: {age:1, cost:{f:100, g:50}, researchTicks:T30(900), name:'Fletching', desc:'Archers +1 attack, +1 range', apply(team){
+  scale_armor: {age:1, cost:{f:100}, researchTicks:T30(1200), name:'鳞甲', desc:'军事单位的近战护甲和远程护甲各 +1。'}, // live: damageEntity
+  fletching: {age:1, cost:{f:100, g:50}, researchTicks:T30(900), name:'制箭术', desc:'弓箭手的攻击力和射程各 +1。', apply(team){
     entities.forEach(u => { if (u.type==='unit' && u.team===team && u.hp>0 && u.utype==='archer') { u.atk += 1; u.range += 1; } });
   }},
-  wheelbarrow: {age:1, cost:{f:175, w:50}, researchTicks:T30(2250), name:'Wheelbarrow', desc:'Villagers move 10% faster, carry +3', apply(team){
+  wheelbarrow: {age:1, cost:{f:175, w:50}, researchTicks:T30(2250), name:'独轮车', desc:'村民移动速度提高 10%，携带量 +3。', apply(team){
     entities.forEach(u => { if (u.type==='unit' && u.team===team && u.hp>0 && u.utype==='villager') {
       u.speed = UNITS.villager.speed * 1.1; u.carryMax += 3;
     }});
   }},
-  horse_collar: {age:1, cost:{f:75, w:75}, researchTicks:T30(600), name:'Horse Collar', desc:'Farms hold +75 food', apply(team){
+  horse_collar: {age:1, cost:{f:75, w:75}, researchTicks:T30(600), name:'马轭', desc:'每块农田的食物储量 +75。', apply(team){
     topUpTeamFarms(team, 75); // future harvests: live via farmFoodFor
   }},
-  double_bit_axe: {age:1, cost:{f:100, w:50}, researchTicks:T30(750), name:'Double-Bit Axe', desc:'Villagers chop wood 20% faster'}, // live: gatherCooldownFor
-  gold_mining: {age:1, cost:{f:100, w:75}, researchTicks:T30(900), name:'Gold Mining', desc:'Villagers mine gold 15% faster'}, // live: gatherCooldownFor
+  double_bit_axe: {age:1, cost:{f:100, w:50}, researchTicks:T30(750), name:'双刃斧', desc:'村民伐木速度提高 20%。'}, // live: gatherCooldownFor
+  gold_mining: {age:1, cost:{f:100, w:75}, researchTicks:T30(900), name:'金矿开采', desc:'村民采金速度提高 15%。'}, // live: gatherCooldownFor
   // -- Castle --
-  iron_casting: {age:2, cost:{f:220, g:120}, researchTicks:T30(2250), name:'Iron Casting', desc:'Infantry and cavalry +1 attack', apply(team){
+  iron_casting: {age:2, cost:{f:220, g:120}, researchTicks:T30(2250), name:'铸铁', desc:'步兵和骑兵的攻击力 +1。', apply(team){
     entities.forEach(u => { if (u.type==='unit' && u.team===team && u.hp>0 && FORGE_UNITS.has(u.utype)) u.atk += 1; });
   }},
-  chain_mail: {age:2, cost:{f:200, g:100}, researchTicks:T30(1650), name:'Chain Mail Armor', desc:'Military units +1/+1 armor'}, // live: damageEntity
-  bow_saw: {age:2, cost:{f:150, w:100}, researchTicks:T30(1500), name:'Bow Saw', desc:'Villagers chop wood another 20% faster'}, // live: gatherCooldownFor
-  heavy_plow: {age:2, cost:{f:125, w:125}, researchTicks:T30(1200), name:'Heavy Plow', desc:'Farms hold +125 food', apply(team){
+  chain_mail: {age:2, cost:{f:200, g:100}, researchTicks:T30(1650), name:'锁子甲', desc:'军事单位的近战护甲和远程护甲各 +1。'}, // live: damageEntity
+  bow_saw: {age:2, cost:{f:150, w:100}, researchTicks:T30(1500), name:'弓锯', desc:'村民伐木速度再提高 20%。'}, // live: gatherCooldownFor
+  heavy_plow: {age:2, cost:{f:125, w:125}, researchTicks:T30(1200), name:'重犁', desc:'每块农田的食物储量 +125。', apply(team){
     topUpTeamFarms(team, 125);
   }},
-  masonry: {age:2, cost:{f:150, w:175}, researchTicks:T30(1500), name:'Masonry', desc:'Buildings +10% hit points', apply(team){
+  masonry: {age:2, cost:{f:150, w:175}, researchTicks:T30(1500), name:'砖石建筑学', desc:'建筑生命值提高 10%。', apply(team){
     entities.forEach(b => { if (b.type==='building' && b.team===team && b.hp>0) {
       b.hp = Math.round(b.hp * 1.1); b.maxHp = Math.round(b.maxHp * 1.1);
     }});
@@ -333,27 +337,27 @@ const UPGRADES = {
   // bastion it (our tower-in-wall deviation, see BLDGS.TOWER). Keep the btype
   // set in sync with buildingMaxHpFor so a tower built after the tech founds at
   // the boosted HP too.
-  fortified_wall: {age:2, cost:{f:200, s:100}, researchTicks:T30(1500), name:'Fortified Wall', desc:'Stone walls, gates, and towers +50% hit points', apply(team){
+  fortified_wall: {age:2, cost:{f:200, s:100}, researchTicks:T30(1500), name:'强化城墙', desc:'石墙、石门和石制瞭望塔的生命值提高 50%。', apply(team){
     entities.forEach(b => { if (b.type==='building' && b.team===team && b.hp>0 && (b.btype==='SWALL' || b.btype==='SGATE' || b.btype==='TOWER')) {
       b.hp = Math.round(b.hp * 1.5); b.maxHp = Math.round(b.maxHp * 1.5);
     }});
   }},
   // No apply() sweep — a pure live hook read at trade time (marketSellRatio,
   // read by execMarketTrade). AoE2's Guilds halves the market commission.
-  guilds: {age:2, cost:{f:300, g:200}, researchTicks:T30(1500), name:'Guilds', desc:'Market fee halved — selling returns 85% instead of 70%'},
+  guilds: {age:2, cost:{f:300, g:200}, researchTicks:T30(1500), name:'行会', desc:'市场手续费减半，出售资源所得从市价的 70% 提高到 85%。'},
   // APPENDED, not inserted: UPGRADE_BITS indexes this registry by ORDER, so a
   // mid-list insert would shift every later tech's bit and misread saves.
   // The archers' second attack card — without it, splitting Forging/Iron
   // Casting off archers (DE-correct) would leave them a net attack behind
   // melee, which DE avoids precisely by giving them their own two-step line.
-  bodkin_arrow: {age:2, cost:{f:200, g:100}, researchTicks:T30(1050), name:'Bodkin Arrow', desc:'Archers +1 attack, +1 range', apply(team){
+  bodkin_arrow: {age:2, cost:{f:200, g:100}, researchTicks:T30(1050), name:'锥形箭', desc:'弓箭手的攻击力和射程各 +1。', apply(team){
     entities.forEach(u => { if (u.type==='unit' && u.team===team && u.hp>0 && u.utype==='archer') { u.atk += 1; u.range += 1; } });
   }},
   // Arrows LEAD a moving target (spawnProjectile). Untrained, a shot flies at
   // the spot the target left — a scout drifts 0.83 tiles during a 4-tile flight
   // against a 0.45 impact radius, so cavalry outruns arrows. No apply sweep:
   // the aim point is computed per shot.
-  ballistics: {age:2, cost:{f:300, w:175}, researchTicks:T30(1800), name:'Ballistics', desc:'Archers and towers lead moving targets'},
+  ballistics: {age:2, cost:{f:300, w:175}, researchTicks:T30(1800), name:'弹道学', desc:'弓箭手和瞭望塔会预判移动目标的位置。'},
 };
 // Stable bit index per tech (UPGRADES registry order) — teamTechs is a
 // per-team bitmask of researched cards. 16 techs fit a 32-bit int.
@@ -727,8 +731,8 @@ let teamNames = null;
 function resetTeamNames(){ teamNames = Array.from({length: NUM_TEAMS}, () => null); }
 // A seat's display label: the lobby name if set, else a stable fallback.
 function teamName(team){
-  let n = (teamNames && teamNames[team]) ? teamNames[team] : ('Player ' + (team + 1));
-  for (const c of coSeats) if (c.team === team) n += ' & ' + (c.name || 'Player');   // (everyone playing the town)
+  let n = (teamNames && teamNames[team]) ? teamNames[team] : ('玩家 ' + (team + 1));
+  for (const c of coSeats) if (c.team === team) n += '、' + (c.name || '玩家');   // (everyone playing the town)
   return n;
 }
 // SHARED CONTROL (multiplayer): several players, one town. A SEAT is a person (a connection); seats 0..NUM_TEAMS-1
@@ -739,8 +743,8 @@ let mySeat = 0;     // the person at THIS keyboard (myTeam = seatTeam(mySeat) in
 function seatCount(){ return NUM_TEAMS + coSeats.length; }
 function seatTeam(s){ const c = s >= NUM_TEAMS && coSeats[s - NUM_TEAMS]; return c ? c.team : s; }
 function seatName(s){
-  if (s >= NUM_TEAMS) return (coSeats[s - NUM_TEAMS] && coSeats[s - NUM_TEAMS].name) || ('Player ' + (s + 1));
-  return (teamNames && teamNames[s]) ? teamNames[s] : ('Player ' + (s + 1));
+  if (s >= NUM_TEAMS) return (coSeats[s - NUM_TEAMS] && coSeats[s - NUM_TEAMS].name) || ('玩家 ' + (s + 1));
+  return (teamNames && teamNames[s]) ? teamNames[s] : ('玩家 ' + (s + 1));
 }
 // The seats playing a town: its own, then the players sharing it.
 function teamSeats(team){ let out = [team]; coSeats.forEach((c, i) => { if (c.team === team) out.push(NUM_TEAMS + i); }); return out; }
@@ -792,34 +796,34 @@ const BLDGS={
   // buildTime is villager-work ticks (1 builder = 1 tick of progress per game
   // tick, 30 ticks/game-second), matching AoE2 1-villager build times.
   // armor is {m: melee, p: pierce} — see damageEntity() in logic.js.
-  TC:{name:'Town Center',w:4,h:4,hp:2400,cost:{w:275,s:100},builds:['villager'],researches:['wheelbarrow'],buildTime:T30(4500),range:6,atk:5,garrisonCap:15,maxArrows:10,armor:{m:3,p:5},desc:'Trains villagers, advances ages, and accepts resource drop-off. Garrison units for shelter and extra arrows.',icon:'🏰'},
-  HOUSE:{name:'House',w:1,h:1,hp:550,hpAge:[550,750,900],cost:{w:25},pop:5,buildTime:T30(750),armor:{m:0,p:7},desc:'Increases population capacity by 5.',icon:'🏠'},
-  LCAMP:{name:'Lumber Camp',w:1,h:1,hp:600,hpAge:[600,800,1000],cost:{w:100},drop:'wood',researches:['double_bit_axe','bow_saw'],buildTime:T30(1050),armor:{m:0,p:7},desc:'Drop site for Wood. Researches wood-gathering upgrades.',icon:'🪓'},
-  MCAMP:{name:'Mining Camp',w:1,h:1,hp:600,hpAge:[600,800,1000],cost:{w:100},drop:'gold,stone',researches:['gold_mining'],buildTime:T30(1050),armor:{m:0,p:7},desc:'Drop site for Gold and Stone. Researches mining upgrades.',icon:'⛏️'},
-  MILL:{name:'Mill',w:2,h:2,hp:600,hpAge:[600,800,1000],cost:{w:100},drop:'food',researches:['horse_collar','heavy_plow'],buildTime:T30(1050),armor:{m:0,p:7},desc:'Drop site for Food. Lets you prepay Farm reseeds and researches farming upgrades.',icon:'🛞'},
+  TC:{name:'城镇中心',w:4,h:4,hp:2400,cost:{w:275,s:100},builds:['villager'],researches:['wheelbarrow'],buildTime:T30(4500),range:6,atk:5,garrisonCap:15,maxArrows:10,armor:{m:3,p:5},desc:'训练村民、升级时代并接收所有资源。单位可驻扎避难，并增加射出的箭矢。',icon:'🏰'},
+  HOUSE:{name:'住房',w:1,h:1,hp:550,hpAge:[550,750,900],cost:{w:25},pop:5,buildTime:T30(750),armor:{m:0,p:7},desc:'人口上限 +5。',icon:'🏠'},
+  LCAMP:{name:'伐木场',w:1,h:1,hp:600,hpAge:[600,800,1000],cost:{w:100},drop:'wood',researches:['double_bit_axe','bow_saw'],buildTime:T30(1050),armor:{m:0,p:7},desc:'接收木材，可研究伐木科技。',icon:'🪓'},
+  MCAMP:{name:'采矿场',w:1,h:1,hp:600,hpAge:[600,800,1000],cost:{w:100},drop:'gold,stone',researches:['gold_mining'],buildTime:T30(1050),armor:{m:0,p:7},desc:'接收黄金和石料，可研究采矿科技。',icon:'⛏️'},
+  MILL:{name:'磨坊',w:2,h:2,hp:600,hpAge:[600,800,1000],cost:{w:100},drop:'food',researches:['horse_collar','heavy_plow'],buildTime:T30(1050),armor:{m:0,p:7},desc:'接收食物，可研究耕作科技，也可预付农田补种费用。',icon:'🛞'},
   // isFarm buildings only turn their ORIGIN tile (x,y) into actual farmland
   // (see createBuilding in entities.js) — the extra footprint is just a
   // bigger plot of tilled ground for the crop art to fill, not extra food.
-  FARM:{name:'Farm',w:2,h:2,hp:480,cost:{w:60},isFarm:true,food:175,buildTime:T30(450),armor:{m:0,p:0},desc:'Constant source of Food. Placed on flat land.',icon:'🌱'},
-  BARRACKS:{name:'Barracks',w:3,h:3,hp:1200,hpAge:[1200,1500,1800],cost:{w:175},builds:['militia','spearman','archer','scout','ram'],researches:['forging','iron_casting','scale_armor','chain_mail','fletching','bodkin_arrow','ballistics','masonry','fortified_wall'],buildTime:T30(1500),armor:{m:0,p:7},desc:'Trains units and researches military, armor, and fortification upgrades. Its yard spearman strikes enemies that come within reach of the fence.',icon:'⚔️'},
+  FARM:{name:'农田',w:2,h:2,hp:480,cost:{w:60},isFarm:true,food:175,buildTime:T30(450),armor:{m:0,p:0},desc:'建在平地上，持续生产食物。',icon:'🌱'},
+  BARRACKS:{name:'兵营',w:3,h:3,hp:1200,hpAge:[1200,1500,1800],cost:{w:175},builds:['militia','spearman','archer','scout','ram'],researches:['forging','iron_casting','scale_armor','chain_mail','fletching','bodkin_arrow','ballistics','masonry','fortified_wall'],buildTime:T30(1500),armor:{m:0,p:7},desc:'训练士兵，研究武器、护甲和城防科技。院内的长矛兵会攻击靠近围栏的敌人。',icon:'⚔️'},
   // Watch Tower doubles as a WALL BASTION here — a deliberate deviation from
   // AoE2, which never lets a tower sit inside a wall line. Because ours anchors
   // the wall, it's the strongest link: hp 2000 (above the 1800 stone wall) and
   // it also rides the fortified_wall upgrade (see UPGRADES / buildingMaxHpFor),
   // so a fully-fortified ring keeps its towers tougher than its segments.
-  TOWER:{name:'Watch Tower',w:1,h:1,hp:2000,cost:{w:25,s:125},range:8,atk:5,buildTime:T30(2400),garrisonCap:5,maxArrows:5,armor:{m:1,p:7},desc:'Shoots arrows at nearby enemies and anchors walls. Garrison units for extra arrows.',icon:'🗼'},
+  TOWER:{name:'瞭望塔',w:1,h:1,hp:2000,cost:{w:25,s:125},range:8,atk:5,buildTime:T30(2400),garrisonCap:5,maxArrows:5,armor:{m:1,p:7},desc:'向附近敌人射箭，可与城墙相连。驻扎单位能增加射出的箭矢。',icon:'🗼'},
   // Dark-age wooden bastion in the same deliberate deviation: cheap all-wood
   // lookout that anchors an early palisade ring, then upgrades IN PLACE to a
   // Watch Tower once Feudal unlocks it (see WALL_STONE_MATCH / execUpgradeWalls
   // in commands.js). No fortified_wall bonus — that tech is stone-only.
-  PTOWER:{name:'Palisade Watch Tower',w:1,h:1,hp:850,cost:{w:110},range:6,atk:4,buildTime:T30(1500),garrisonCap:3,maxArrows:3,armor:{m:0,p:5},desc:'Wooden tower: shoots arrows and anchors palisade walls. Garrison units for extra arrows. Upgrades to a Watch Tower.',icon:'🗼'},
-  WALL:{name:'Palisade Wall',w:1,h:1,hp:250,cost:{w:2},buildTime:T30(150),armor:{m:2,p:5},desc:'Cheap wooden barrier. Blocks attackers, but burns fast under melee.',icon:'🪵'},
-  GATE:{name:'Palisade Gate',w:1,h:1,hp:400,cost:{w:30},buildTime:T30(900),armor:{m:2,p:2},desc:'Wall opening. Opens automatically for allies.',icon:'🚪'},
+  PTOWER:{name:'木制瞭望塔',w:1,h:1,hp:850,cost:{w:110},range:6,atk:4,buildTime:T30(1500),garrisonCap:3,maxArrows:3,armor:{m:0,p:5},desc:'木塔会向敌人射箭，可与木栅墙相连。驻扎单位能增加射出的箭矢。可升级为石制瞭望塔。',icon:'🗼'},
+  WALL:{name:'木栅墙',w:1,h:1,hp:250,cost:{w:2},buildTime:T30(150),armor:{m:2,p:5},desc:'造价低廉的木墙，可阻挡入侵者，受到近战攻击时容易被摧毁。',icon:'🪵'},
+  GATE:{name:'木栅门',w:1,h:1,hp:400,cost:{w:30},buildTime:T30(900),armor:{m:2,p:2},desc:'木栅墙上的通道，友军经过时自动开启。',icon:'🚪'},
   // Feudal-age stone fortifications — the pre-palisade stats. A stone gate
   // only replaces stone wall segments (and palisade gate only palisades):
   // matching material keeps the consume/refund math and the art coherent.
-  SWALL:{name:'Stone Wall',w:1,h:1,hp:1800,cost:{s:5},buildTime:T30(240),armor:{m:8,p:10},desc:'Heavy stone barrier. Requires the Feudal Age.',icon:'🧱'},
-  SGATE:{name:'Stone Gate',w:1,h:1,hp:2750,cost:{s:30},buildTime:T30(2100),armor:{m:6,p:6},desc:'Stone wall opening. Opens automatically for allies.',icon:'🚪'},
+  SWALL:{name:'石墙',w:1,h:1,hp:1800,cost:{s:5},buildTime:T30(240),armor:{m:8,p:10},desc:'坚固的石墙，需达到封建时代。',icon:'🧱'},
+  SGATE:{name:'石门',w:1,h:1,hp:2750,cost:{s:30},buildTime:T30(2100),armor:{m:6,p:6},desc:'石墙上的通道，友军经过时自动开启。',icon:'🚪'},
   // Feudal-age Market. Trains Trade Carts (which shuttle to any OTHER player's
   // Market for gold, allied or enemy — see updateTradeCart in logic.js) and
   // hosts the global commodity buy/sell exchange (see marketPrices / execMarketTrade
@@ -831,8 +835,8 @@ const BLDGS={
   // nothing can be built on it.
   // AoE2 Castle (DE): 650 stone, 4800 hp, 11 pierce at range 8, armor 8/11, garrison 20, 200 s; it looses 5 arrows
   // unmanned (baseArrows: the AoE2 castle's default 4 extra), one more per garrisoned archer's worth (maxArrows).
-  CASTLE:{name:'Castle',w:4,h:4,hp:4800,cost:{s:650},builds:['knight','trebuchet'],buildTime:T30(6000),range:8,atk:11,baseArrows:5,garrisonCap:20,maxArrows:21,armor:{m:8,p:11},desc:'Fortress: shoots a volley of arrows at nearby enemies and trains Knights and Trebuchets. Garrison units for more arrows. Requires the Castle Age.',icon:'🏯'},
-  MARKET:{name:'Market',w:3,h:3,hp:1800,hpAge:[1800,1800,2100],cost:{w:175},builds:['tradecart'],researches:['guilds'],buildTime:T30(1500),armor:{m:0,p:7},walkable:true,desc:'Trains Trade Carts, trades resources for gold, and researches Guilds. Requires the Feudal Age.',icon:'⚖️'}
+  CASTLE:{name:'城堡',w:4,h:4,hp:4800,cost:{s:650},builds:['knight','trebuchet'],buildTime:T30(6000),range:8,atk:11,baseArrows:5,garrisonCap:20,maxArrows:21,armor:{m:8,p:11},desc:'向附近敌人齐射箭矢，可训练骑士和巨型投石机。驻扎单位能增加箭矢。需达到城堡时代。',icon:'🏯'},
+  MARKET:{name:'市场',w:3,h:3,hp:1800,hpAge:[1800,1800,2100],cost:{w:175},builds:['tradecart'],researches:['guilds'],buildTime:T30(1500),armor:{m:0,p:7},walkable:true,desc:'训练贸易马车，用黄金买卖资源，并可研究行会。需达到封建时代。',icon:'⚖️'}
   // Research is distributed to the buildings that "own" each tech (AoE2-style):
   // see the `researches` arrays above — Barracks (military/armor/fortification),
   // Mill (farming), Lumber Camp (wood), Mining Camp (gold), Market (Guilds),
@@ -844,15 +848,15 @@ const FARM_RESEED_COST = BLDGS.FARM.cost;
 // rof = reload between attacks; armor = {m: melee, p: pierce}. All values
 // track AoE2 Dark/Feudal-age stats.
 const UNITS={
-  villager:{bonuses:{building:3},name:'Villager',hp:25,atk:3,range:0,speed:0.8,rof:T30(60),armor:{m:0,p:0},cost:{f:50},trainTime:T30(750),desc:'Gathers resources and constructs structures.',icon:'🧑‍🌾'},
-  militia:{bonuses:{building:2},name:'Militia',hp:40,atk:4,range:0,speed:0.9,rof:T30(60),armor:{m:0,p:1},cost:{f:60,g:20},trainTime:T30(630),desc:'Basic infantry soldier. Affordable defense.',icon:'🛡️'},
-  spearman:{bonuses:{scout:15,knight:15},name:'Spearman',hp:45,atk:3,range:0,speed:1.0,rof:T30(90),armor:{m:0,p:0},cost:{f:35,w:25},trainTime:T30(660),desc:'Anti-cavalry infantry. Strong counter to scouts.',icon:'🔱'},
-  archer:{bonuses:{spearman:3},name:'Archer',hp:30,atk:4,range:4,speed:0.96,rof:T30(60),armor:{m:0,p:0},cost:{w:25,g:45},trainTime:T30(1050),desc:'Ranged archer. Effective against infantry, weak to scouts.',icon:'🏹'},
+  villager:{bonuses:{building:3},name:'村民',hp:25,atk:3,range:0,speed:0.8,rof:T30(60),armor:{m:0,p:0},cost:{f:50},trainTime:T30(750),desc:'采集资源，建造和修理建筑。',icon:'🧑‍🌾'},
+  militia:{bonuses:{building:2},name:'民兵',hp:40,atk:4,range:0,speed:0.9,rof:T30(60),armor:{m:0,p:1},cost:{f:60,g:20},trainTime:T30(630),desc:'基础步兵，适合低成本防守。',icon:'🛡️'},
+  spearman:{bonuses:{scout:15,knight:15},name:'长矛兵',hp:45,atk:3,range:0,speed:1.0,rof:T30(90),armor:{m:0,p:0},cost:{f:35,w:25},trainTime:T30(660),desc:'反骑兵步兵，擅长对付侦察骑兵。',icon:'🔱'},
+  archer:{bonuses:{spearman:3},name:'弓箭手',hp:30,atk:4,range:4,speed:0.96,rof:T30(60),armor:{m:0,p:0},cost:{w:25,g:45},trainTime:T30(1050),desc:'远程兵种，擅长对付步兵，惧怕侦察骑兵。',icon:'🏹'},
   // 1.55 is the Feudal+ scout speed (free +0.35 at Feudal in AoE2) — and
   // the scout IS Feudal-gated here now (AGE_REQ), so the speed fits.
-  scout:{name:'Scout Cavalry',hp:45,atk:3,range:0,speed:1.55,rof:T30(60),armor:{m:0,p:2},cost:{f:80},trainTime:T30(900),desc:'Fast light cavalry. Effective against archers and for scouting.',icon:'🏇'},
+  scout:{name:'侦察骑兵',hp:45,atk:3,range:0,speed:1.55,rof:T30(60),armor:{m:0,p:2},cost:{f:80},trainTime:T30(900),desc:'行动迅速的轻骑兵，擅长侦察和突袭弓箭手。',icon:'🏇'},
   // Castle-age heavy cavalry (AoE2-ish knight), trained at the Castle.
-  knight:{name:'Knight',hp:100,atk:10,range:0,speed:1.35,rof:T30(54),armor:{m:2,p:2},cost:{f:60,g:75},trainTime:T30(900),desc:'Heavy cavalry. Devastating charges, strong armor; counter with spearmen.',icon:'🐴'},
+  knight:{name:'骑士',hp:100,atk:10,range:0,speed:1.35,rof:T30(54),armor:{m:2,p:2},cost:{f:60,g:75},trainTime:T30(900),desc:'重骑兵，冲锋威力大、护甲厚，可用长矛兵克制。',icon:'🐴'},
   // Battering ram — Castle-age siege (AGE_REQ), trained at the Barracks
   // (no siege workshop building exists). NOT in MILITARY on purpose (AoE2
   // rams get no blacksmith melee/armor techs — see isArmyUnit). The tiny
@@ -869,28 +873,28 @@ const UNITS={
   // +70, two repairers stalled a ram forever — the finishing stalemate).
   // All `bonuses` tables are the AoE2 attack-bonus data read by damageEntity
   // and wallBreachTicks (js/logic.js).
-  ram:{bonuses:{building:110},name:'Battering Ram',hp:175,atk:2,range:0,speed:0.5,rof:T30(150),armor:{m:-3,p:180},cost:{w:160,g:75},trainTime:T30(1080),garrisonCap:4,desc:'Siege engine. Smashes buildings; immune to arrows but helpless in melee. Garrison infantry to ride protected and speed it up.',icon:'🐏'},
+  ram:{bonuses:{building:110},name:'攻城冲车',hp:175,atk:2,range:0,speed:0.5,rof:T30(150),armor:{m:-3,p:180},cost:{w:160,g:75},trainTime:T30(1080),garrisonCap:4,desc:'用于摧毁建筑的攻城器械，能抵挡箭矢，惧怕近战。步兵可进入车内躲避攻击并推动冲车加速。',icon:'🐏'},
   // Trebuchet (AoC table: 150 hp, 200 attack +250 vs buildings, range 16, reload 10 s, 0.8 speed, 200W 200G, 50 s): trained
   // at the Castle. It moves packed and shoots set up (TREB_SETUP ticks each way: e.setup, js/logic.js); nothing inside
   // minRange (AoE2 4). Packed armor; a wood vehicle (never auto-engages or retaliates — it shoots what it's sent at).
   // acc: its accuracy at a unit (AoC 15%; a ranged unit's default 80%, spawnProjectile) — a building it always hits.
-  trebuchet:{bonuses:{building:250},name:'Trebuchet',hp:150,atk:200,range:16,minRange:4,acc:0.15,speed:0.8,rof:T30(300),armor:{m:2,p:8},cost:{w:200,g:200},trainTime:T30(1500),desc:'Heavy siege engine. Hurls stones at buildings from far away. Packs up to move and sets up to shoot; helpless up close.',icon:'🪨'},
+  trebuchet:{bonuses:{building:250},name:'巨型投石机',hp:150,atk:200,range:16,minRange:4,acc:0.15,speed:0.8,rof:T30(300),armor:{m:2,p:8},cost:{w:200,g:200},trainTime:T30(1500),desc:'重型攻城器械，能从远处投掷巨石摧毁建筑。收起后才能移动，展开后才能发射，难以应付近身敌人。',icon:'🪨'},
   // Wild predator (AoE2 wolf logic, bear body): gaia team, lurks in the
   // wild, charges any player unit that wanders into its territory, then
   // returns to its den area when the prey escapes. Stronger than an AoE2
   // wolf (45hp/7atk vs 25/3) so a lone villager should run, but a couple
   // of militia put it down without drama.
-  bear:{name:'Bear',hp:45,atk:7,range:0,speed:1.2,rof:T30(60),armor:{m:1,p:0},cost:{f:0},trainTime:T30(0),desc:'Wild animal. Attacks anyone who wanders too close.',icon:'🐻'},
+  bear:{name:'熊',hp:45,atk:7,range:0,speed:1.2,rof:T30(60),armor:{m:1,p:0},cost:{f:0},trainTime:T30(0),desc:'会攻击靠得太近的单位。',icon:'🐻'},
   // The map's hazard: asleep at the centre; woken, its breath (updateDragonBehavior) burns everything in a cone.
   // It can't be killed — a killing blow knocks it out to sleep it off (damageEntity). A place to steer round.
-  dragon:{name:'Dragon',hp:800,atk:14,range:0,speed:1.0,rof:T30(75),armor:{m:2,p:3},bonuses:{building:24},cost:{f:0},trainTime:T30(0),desc:'Sleeps at the heart of the map — wake it and it breathes fire on everything near. It cannot be killed: beat it down and it only sleeps it off, healing. Keep away.',icon:'🐉'},
-  sheep:{name:'Sheep',hp:7,atk:0,range:0,speed:0.7,rof:T30(60),armor:{m:0,p:0},cost:{f:0},trainTime:T30(0),food:100,desc:'Provides Food when harvested.',icon:'🐑'},
-  sheep_carcass:{name:'Sheep Carcass',hp:100,atk:0,range:0,speed:0.0,rof:T30(60),armor:{m:0,p:0},cost:{f:0},trainTime:T30(0),desc:'Provides Food when harvested.',icon:'🍖'},
+  dragon:{name:'巨龙',hp:800,atk:14,range:0,speed:1.0,rof:T30(75),armor:{m:2,p:3},bonuses:{building:24},cost:{f:0},trainTime:T30(0),desc:'沉睡在地图中央，惊醒后会向周围喷火。巨龙无法被杀死，生命耗尽时会再次沉睡，逐渐恢复。',icon:'🐉'},
+  sheep:{name:'绵羊',hp:7,atk:0,range:0,speed:0.7,rof:T30(60),armor:{m:0,p:0},cost:{f:0},trainTime:T30(0),food:100,desc:'村民可从中采集食物。',icon:'🐑'},
+  sheep_carcass:{name:'羊肉',hp:100,atk:0,range:0,speed:0.0,rof:T30(60),armor:{m:0,p:0},cost:{f:0},trainTime:T30(0),desc:'村民可从中采集食物。',icon:'🍖'},
   // Trade Cart — Feudal (AGE_REQ), trained at the Market. Unarmed and
   // defenceless: it shuttles between its home Market and another player's
   // Market, delivering gold scaled by the distance between them (see
   // updateTradeCart in logic.js). Costs 1 pop like any unit.
-  tradecart:{name:'Trade Cart',hp:70,atk:0,range:0,speed:1.0,rof:T30(60),armor:{m:0,p:0},cost:{w:100,g:50},trainTime:T30(1530),desc:'Earns gold trading between your Market and another player’s. Farther Markets pay more.',icon:'🛒'}
+  tradecart:{name:'贸易马车',hp:70,atk:0,range:0,speed:1.0,rof:T30(60),armor:{m:0,p:0},cost:{w:100,g:50},trainTime:T30(1530),desc:'往返于己方与其他玩家的市场之间赚取黄金。距离越远，收益越高。',icon:'🛒'}
 };
 
 // ---- Unit classification: THE one place a new unit type gets sorted.
@@ -969,9 +973,9 @@ const AI_BASE = {
   ageSurgeFactor: 0.6,
 };
 const AI_LEVELS = {
-  easy: { ...AI_BASE, aiTimeMult:2, name:'Easy', reactSec:2.5, decisionInterval:T30(300), maxVils:25, attackSize:2, waveCap:5, armyCap:8, armyMax:15, civilianMilitia:4, commitPercent:38, armyPerVil:0.3, attacksVillagers:false, wallRadius:4, wallAge:2, maxTowers:1, ageUpVils:[0,18,24], ageUpTick:[0,T30(21600),T30(63000)] },
-  standard: { ...AI_BASE, aiTimeMult:1.33, name:'Medium', reactSec:1.5, decisionInterval:T30(180), maxVils:40, attackSize:3, waveCap:8, armyCap:12, commitPercent:56, armyPerVil:0.6, wallRadius:6, wallAge:2, maxTowers:1, ageUpVils:[0,20,28], ageUpTick:[0,T30(12600),T30(27000)] },
-  hard: { ...AI_BASE, aiTimeMult:1, name:'Hard', reactSec:0.8, decisionInterval:T30(120), maxVils:60, attackSize:4, waveCap:10, armyCap:24, commitPercent:75, armyPerVil:0.9, wallRadius:7, wallAge:2, maxTowers:2, ageUpVils:[0,21,30], ageUpTick:[0,T30(9000),T30(19800)] },
+  easy: { ...AI_BASE, aiTimeMult:2, name:'简单', reactSec:2.5, decisionInterval:T30(300), maxVils:25, attackSize:2, waveCap:5, armyCap:8, armyMax:15, civilianMilitia:4, commitPercent:38, armyPerVil:0.3, attacksVillagers:false, wallRadius:4, wallAge:2, maxTowers:1, ageUpVils:[0,18,24], ageUpTick:[0,T30(21600),T30(63000)] },
+  standard: { ...AI_BASE, aiTimeMult:1.33, name:'中等', reactSec:1.5, decisionInterval:T30(180), maxVils:40, attackSize:3, waveCap:8, armyCap:12, commitPercent:56, armyPerVil:0.6, wallRadius:6, wallAge:2, maxTowers:1, ageUpVils:[0,20,28], ageUpTick:[0,T30(12600),T30(27000)] },
+  hard: { ...AI_BASE, aiTimeMult:1, name:'困难', reactSec:0.8, decisionInterval:T30(120), maxVils:60, attackSize:4, waveCap:10, armyCap:24, commitPercent:75, armyPerVil:0.9, wallRadius:7, wallAge:2, maxTowers:2, ageUpVils:[0,21,30], ageUpTick:[0,T30(9000),T30(19800)] },
 };
 // The AI's human limits are REAL time, so a faster game speed never makes it a faster opponent: it reacts to being hit
 // after reactSec real seconds, and above 2x its planning stretches to keep the 2x real-time pace. (GAME_SPEED is

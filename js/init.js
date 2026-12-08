@@ -156,7 +156,7 @@ function startGame(difficulty){
   
   let menu=byId('tutorial');
   if(menu)menu.style.display='none';
-  showMsg('Difficulty: '+AI_LEVELS[aiDifficulty].name);
+  showMsg('当前难度：'+AI_LEVELS[aiDifficulty].name);
 }
 
 function applyAudioSettings(){
@@ -380,7 +380,7 @@ function onStartClicked(){
     hostStartLockstepMatch(); // reads the mapsize radio itself
     window.__mpSession.cameraCentered = false;
     restoreMenuForMatch();
-    showMsg('Rematch! A new battle begins');
+    showMsg('再战一局！新的战斗开始了');
     return;
   }
   // "Play Again" from a finished multiplayer match with a DEAD connection
@@ -493,7 +493,7 @@ function hideMpOverlay(){
   show('mp-disconnect-overlay', false);
 }
 function showDisconnectOverlay(text, showKick){
-  showMpOverlay('Connection Lost', text, true);
+  showMpOverlay('连接中断', text, true);
   let kickBtn = byId('mp-disconnect-kick');
   if (kickBtn) kickBtn.style.display = showKick ? '' : 'none';
 }
@@ -513,7 +513,7 @@ function showSeatPicker(seats){
   let list = byId('mp-seat-picker-list');
   let txt = byId('mp-seat-picker-text');
   if (!el || !list) return;
-  if (txt) txt.textContent = 'Pick your player to reconnect:';
+  if (txt) txt.textContent = '请选择掉线前使用的玩家席位';
   list.innerHTML = '';
   (seats || []).forEach(s => {
     let btn = document.createElement('button');
@@ -521,7 +521,7 @@ function showSeatPicker(seats){
     btn.className = 'menu-action-btn';
     let swatch = s.color ? '<span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:'
       + s.color + ';margin-right:8px;vertical-align:middle;"></span>' : '';
-    btn.innerHTML = swatch + (s.name || ('Player ' + (s.seat + 1)));
+    btn.innerHTML = swatch + (s.name || ('玩家 ' + (s.seat + 1)));
     btn.onclick = () => claimSeat(s.seat);
     list.appendChild(btn);
   });
@@ -535,7 +535,7 @@ function claimSeat(seat){
   let list = byId('mp-seat-picker-list');
   if (list) list.querySelectorAll('button').forEach(b => { b.disabled = true; });
   let txt = byId('mp-seat-picker-text');
-  if (txt) txt.textContent = 'Reconnecting…';
+  if (txt) txt.textContent = '正在重连…';
 }
 
 // ---- Presence and pause in a multiplayer match ----
@@ -584,10 +584,10 @@ function hostBroadcastPresence(){
 // "Connection lost" overlay, which onNetConnectionClosed owns).
 function refreshMatchNotices(){
   if (netRole === 'guest' && !netConnected) return;
-  const names = missingSeats.map(seatName).join(', ');
+  const names = missingSeats.map(seatName).join('、');
   const waiting = netRole === 'host' ? disconnectedPause : waitingHold;
-  if (waiting) showDisconnectOverlay('Waiting for ' + names + ' to reconnect…', netRole === 'host');
-  else if (manualPause) { showMpOverlay('Game Paused', (manualPauseBy === mySeat ? 'You' : seatName(manualPauseBy)) + ' paused the game.', false); show('mp-disconnect-kick', false); }
+  if (waiting) showDisconnectOverlay('正在等待' + names + '重连…', netRole === 'host');
+  else if (manualPause) { showMpOverlay('对局已暂停', (manualPauseBy === mySeat ? '你' : seatName(manualPauseBy)) + '暂停了对局。', false); show('mp-disconnect-kick', false); }
   else hideDisconnectOverlay();
   show('mp-pause-resume', manualPause && !waiting);
   const banner = missingSeats.length > 0 && !waiting && !gameOver;
@@ -595,9 +595,9 @@ function refreshMatchNotices(){
   if (!banner) return;
   const humans = missingSeats.filter(townAwaits);
   const manned = missingSeats.every(s => teamControllers[seatTeam(s)] && teamControllers[seatTeam(s)].type === 'human');   // (their towns play on under the others sharing them)
-  byId('mp-missing-text').textContent = names + (missingSeats.length > 1 ? ' are' : ' is') + ' disconnected'
-    + (!humans.length ? (manned ? ' — they can rejoin any time' : ' — the AI is playing for them')
-      : (netRole === 'host' ? mpDropPolicy() : hostDropPolicy) === 'ai' ? ' — the AI takes over in a minute' : ' — they can rejoin any time');
+  byId('mp-missing-text').textContent = names + '已掉线'
+    + (!humans.length ? (manned ? '，可随时重连' : '，AI 正在代管城镇')
+      : (netRole === 'host' ? mpDropPolicy() : hostDropPolicy) === 'ai' ? '，AI 将在一分钟后接管城镇' : '，可随时重连');
   show('mp-missing-ai', netRole === 'host' && humans.length > 0);
 }
 
@@ -686,7 +686,7 @@ function copyMpLink(){
   box.select();
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(box.value)
-      .then(() => { if (window.showMsg) showMsg('Link copied!'); })
+      .then(() => { if (window.showMsg) showMsg('邀请链接已复制'); })
       .catch(() => {});
   }
 }
@@ -736,7 +736,7 @@ function onHostClicked(){
 
   let hostBtn = byId('host-game-btn');
   if (hostBtn) hostBtn.disabled = true;
-  showMpStatus('Starting host session…');
+  showMpStatus('正在创建房间…');
   show('mp-cancel-btn', true);
 
   // Hide the action rows so the "waiting for opponent" status/link panel
@@ -779,10 +779,10 @@ function onHostClicked(){
     // onNetConnectionOpen → hostEnterLobby). Remember the link so a guest
     // leaving the lobby drops the host back onto this same waiting screen.
     if (typeof lobbyShareLink !== 'undefined') lobbyShareLink = link;
-    showMpStatus('Waiting for opponent to join…', link);
+    showMpStatus('正在等待其他玩家加入…', link);
   }).catch(err => {
     console.error('Failed to host:', err);
-    showMpStatus('Could not start hosting — see console for details.');
+    showMpStatus('无法创建房间，详情见浏览器控制台。');
     if (hostBtn) hostBtn.disabled = false;
   });
 }
@@ -890,7 +890,7 @@ window.onNetConnectionOpen = function(seat){
     // the request every 5s until one lands — the interval self-clears once
     // the flag drops.
     if (window.__mpSession.awaitingStateFromGuest) {
-      showMpStatus('Opponent reconnected! Recovering match…');
+      showMpStatus('对手已重连，正在恢复对局…');
       broadcastToGuests({ type: 'request-state' });
       if (!window.__mpSession.stateRequestTimer) {
         window.__mpSession.stateRequestTimer = setInterval(() => {
@@ -921,7 +921,7 @@ window.onNetConnectionOpen = function(seat){
         // the lobby (it resumes an existing world, doesn't negotiate).
         mpMatchStarted = true;
         setHostResumeUrl(); // match is live now → arm the ?host= resume URL
-        showMpStatus('Opponent connected! Resuming match…');
+        showMpStatus('对手已连接，正在继续对局…');
         lockstepActive = true;
         lockstepResetState();
         DET.enabled = true;
@@ -956,7 +956,7 @@ window.onNetConnectionOpen = function(seat){
       // swaps in the lobby panel. Do NOT set mpMatchStarted here: it gates
       // reconnect/resume and must only flip when the match actually starts
       // (the guest's lockstep-start handler, js/lockstep.js).
-      showMpStatus('Connected! Entering lobby…');
+      showMpStatus('连接成功，正在进入大厅…');
     } else {
       hideDisconnectOverlay();
       disconnectedPause = false;
@@ -983,9 +983,9 @@ window.onNetConnectionClosed = function(){
     if (typeof showMenuPanel === 'function') showMenuPanel('main');
     let menu = byId('tutorial');
     if (menu) menu.style.display = 'flex';
-    showMpStatus('The host has disconnected.');
+    showMpStatus('房主已掉线。');
     show('mp-retry-btn', true);
-    if (typeof showMsg === 'function') showMsg('Host disconnected');
+    if (typeof showMsg === 'function') showMsg('房主已掉线');
     return;
   }
   // A drop before the match ever started, or after it's already over, is
@@ -994,7 +994,7 @@ window.onNetConnectionClosed = function(){
   if (!mpMatchStarted || gameOver) return;
   disconnectedPause = true;
   recomputeGamePaused();
-  showDisconnectOverlay('Connection to host lost. Attempting to reconnect…');
+  showDisconnectOverlay('与房主的连接已中断，正在尝试重连…');
   attemptReconnect();
 };
 
@@ -1063,10 +1063,10 @@ onNetMessage((msg) => {
     // or we were kicked). Stop any reconnect loop — retrying would just be
     // denied again — and say why.
     if (mpReconnectTimer) { clearTimeout(mpReconnectTimer); mpReconnectTimer = null; }
-    let why = msg.reason === 'kicked' ? 'You were removed from this game by the host.'
-      : msg.reason === 'in-progress' ? 'This match is already in progress.'
-      : msg.reason === 'version' ? 'Your game version differs from the host’s — hard-refresh (Ctrl/Cmd+Shift+R) and reconnect.'
-      : 'This game is full.';
+    let why = msg.reason === 'kicked' ? '房主已将你移出对局。'
+      : msg.reason === 'in-progress' ? '本局游戏已经开始。'
+      : msg.reason === 'version' ? '你的游戏版本与房主不同。请按 Ctrl/Cmd + Shift + R 强制刷新后重连。'
+      : '对局人数已满。';
     window.__mpSession.inLobby = false;
     lobbyState = null;
     let menu = byId('tutorial');
@@ -1107,9 +1107,9 @@ onNetMessage((msg) => {
     // The host turns a mismatched guest away at the hello gate (js/net.js) and
     // keeps playing — only a guest (whose sole peer is the host) must refresh.
     if (netRole !== 'host') {
-      showMpOverlay('Version Mismatch',
-        'Your game version differs from your opponent’s — the match cannot run safely. '
-        + 'Both players should hard-refresh the page (Ctrl/Cmd+Shift+R) and reconnect.', false);
+      showMpOverlay('版本不一致',
+        '双方的游戏版本不同，无法继续对局。'
+        + '请双方按 Ctrl/Cmd + Shift + R 强制刷新页面，然后重新连接。', false);
     }
     return;
   }
@@ -1180,20 +1180,20 @@ function enterHostResumeMode(peerId){
     menu.querySelectorAll('#menu-panel-main .menu-button-container, #save-load-row, #mp-row, #misc-row, .menu-divider')
       .forEach(el => { el.style.display = 'none'; });
   }
-  showMpStatus('Reconnecting to your match…');
+  showMpStatus('正在重新加入对局…');
   let attempts = 0;
   let tryHost = () => {
     hostSession(peerId, true).then(() => {
-      showMpStatus('Waiting for your opponent to reconnect…');
+      showMpStatus('正在等待对手重连…');
     }).catch(err => {
       attempts++;
       if (err && err.type === 'unavailable-id' && attempts < 10) {
-        showMpStatus('Reclaiming your session… (attempt ' + attempts + ')');
+        showMpStatus(`正在恢复房间…（第 ${attempts} 次尝试）`);
         setTimeout(tryHost, 3000);
       } else {
         console.error('Host resume failed:', err);
         window.__mpSession.awaitingStateFromGuest = false;
-        showMpStatus('Could not resume this session — it may have expired. Load a save file and host again, or start fresh.');
+        showMpStatus('无法恢复对局，房间可能已过期。请读取存档并重新建房，或开始新游戏。');
       }
     });
   };
@@ -1206,10 +1206,10 @@ function enterHostResumeMode(peerId){
 function attemptGuestJoin(){
   let retryBtn = byId('mp-retry-btn');
   if (retryBtn) retryBtn.style.display = 'none';
-  showMpStatus('Connecting to host…');
+  showMpStatus('正在连接房主…');
   joinSession(window.__mpSession.hostPeerId).catch(err => {
     console.error('Failed to join:', err);
-    showMpStatus('Could not connect — the link may be invalid or expired.');
+    showMpStatus('连接失败，邀请链接可能无效或已过期。');
     if (retryBtn) retryBtn.style.display = '';
   });
 }
@@ -1247,14 +1247,14 @@ function applyMenuMode(mode){
       let title = byId('game-over-title');
       let sub = byId('game-over-sub');
       if (title) {
-        title.textContent = iWon ? '🏆 Victory!' : '💀 Defeat';
+        title.textContent = iWon ? '🏆 胜利！' : '💀 战败';
         title.className = iWon ? 'game-over-victory' : 'game-over-defeat';
       }
       if (sub) sub.textContent = iWon
-        ? 'Your empire has triumphed!'
-        : 'Your empire falls to dust.';
+        ? '你的帝国赢得了胜利！'
+        : '你的帝国化为了尘埃。';
       if (window.lessonActive && lessonActive()) {   // a lesson ends as a lesson, not an empire
-        if (title) title.textContent = iWon ? '🏆 Lesson complete' : '💀 Lesson lost';
+        if (title) title.textContent = iWon ? '🏆 教程完成' : '💀 挑战失败';
         if (sub) sub.textContent = scenarioScript.title || '';
       }
     }
@@ -1271,12 +1271,12 @@ function applyMenuMode(mode){
     let liveMp = !!netRole && netConnected;
     if (startBtn) {
       startBtn.style.display = (liveMp && netRole === 'guest') ? 'none' : '';
-      startBtn.textContent = (liveMp && netRole === 'host') ? '🔄 Rematch' : '🔄 Play Again';
+      startBtn.textContent = (liveMp && netRole === 'host') ? '🔄 再战一局' : '🔄 再玩一局';
       if (window.lessonActive && lessonActive()) startBtn.innerHTML = menuIcon(didIWin() ? 'learn' : 'retry') + scenarioEndButtonLabel(didIWin());
     }
     if (liveMp && netRole === 'guest') {
       let sub = byId('game-over-sub');
-      if (sub) sub.textContent = 'Waiting for the host to start a rematch…';
+      if (sub) sub.textContent = '正在等待房主开始下一局…';
     }
     if (resumeBtn) resumeBtn.style.display = 'none';
     if (loadBtn) loadBtn.style.display = liveMp ? 'none' : '';
@@ -1308,13 +1308,13 @@ function applyMenuMode(mode){
     // the MP-specific restoreMenuForMatch() path.
     if (saveBtn) saveBtn.style.display = '';
   } else if (mode === 'restart-ready') {
-    if (startBtn) { startBtn.style.display = ''; startBtn.textContent = 'Start'; }
+    if (startBtn) { startBtn.style.display = ''; startBtn.textContent = '开始'; }
     if (resumeBtn) resumeBtn.style.display = 'none';
     if (loadBtn) loadBtn.style.display = '';
     if (mpRow) mpRow.style.display = '';
     if (saveBtn) saveBtn.style.display = 'none';
   } else {
-    if (startBtn) { startBtn.style.display = ''; startBtn.textContent = 'Play'; }
+    if (startBtn) { startBtn.style.display = ''; startBtn.textContent = '开始游戏'; }
     if (resumeBtn) resumeBtn.style.display = 'none';
     if (loadBtn) loadBtn.style.display = '';
     if (mpRow) mpRow.style.display = '';
@@ -1324,7 +1324,7 @@ function applyMenuMode(mode){
   // never over a live match of the normal game.
   { let lb = byId('learn-btn'), inLesson = window.lessonActive && lessonActive();
     if (lb) { lb.style.display = netRole || (mode === 'ingame' && !inLesson) ? 'none' : '';
-      lb.innerHTML = menuIcon('learn') + (inLesson ? 'Lessons' : 'Learn to Play'); } }
+      lb.innerHTML = menuIcon('learn') + (inLesson ? '教程列表' : '新手教程'); } }
   updateUiSwitchVisibility();
   scheduleMenuRescale();
 }
@@ -1494,8 +1494,8 @@ async function toggleFullscreen(){
 window.addEventListener('fullscreenchange', ()=>{
   let btn = byId('fs-btn');
   if (btn) btn.dataset.tipDesc = isFullscreen()
-    ? 'Exit fullscreen mode.'
-    : 'Enter fullscreen mode.';
+    ? '退出全屏模式。'
+    : '进入全屏模式。';
 });
 
 function toggleMenu(){
@@ -1656,11 +1656,11 @@ function gameLoop(){
       let showIt = !window.__gameOverBannerDismissed;
       if (showIt && gos.style.display === 'none') {
         let word = byId('game-over-word');
-        word.textContent = iWon ? 'VICTORY' : 'DEFEAT';
+        word.textContent = iWon ? '胜利' : '战败';
         word.className = iWon ? 'victory' : 'defeat';
         byId('game-over-line').textContent = (window.scenarioEndLine && scenarioEndLine(iWon)) || (iWon
-          ? 'Your empire has triumphed! The enemy town lies in ruins.'
-          : 'Your forces have been vanquished. Your empire falls to dust.');
+          ? '敌方城镇已成废墟，你的帝国赢得了胜利！'
+          : '你的军队已被击溃，帝国化为了尘埃。');
       }
       gos.style.display = showIt ? '' : 'none';
     }

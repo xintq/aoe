@@ -1437,7 +1437,7 @@ function depleteGatherTile(pos,config,gatherer){
         store.prepaidFarms--;
         tile.res = farmFoodFor(farm.team);
         farm.hp = farm.maxHp;
-        feedbackFor(farm.team, () => showMsg("Farm auto-reseeded! (Prepaid remaining: " + store.prepaidFarms + ")"));
+        feedbackFor(farm.team, () => showMsg("农田已自动补种，剩余预付次数：" + store.prepaidFarms));
         return;
       } else {
         farm.exhausted = true;
@@ -1551,7 +1551,7 @@ function updateGatherTask(e,config){
         clearGatherTarget(e);
         e.prevTask=null;
         e.task = e.carrying>0 ? 'return' : null;
-        feedbackFor(e.team, () => showMsg('Resource is unreachable!'));
+        feedbackFor(e.team, () => showMsg('无法到达资源点！'));
       }
     }
     return;
@@ -1906,7 +1906,7 @@ function damageEntity(attacker, target){
     window.lastUnderAttackTick = tick;
     if (lastHit === undefined || tick - lastHit > T30(600)) {
       if (window.playSound) window.playSound('alert');
-      showMsg('We are under attack!');
+      showMsg('我方正遭受攻击！');
     }
   }
   
@@ -2271,7 +2271,7 @@ function ringTownBell(team, shelters, quiet){
   });
   if(team===myTeam&&!quiet){
     if(window.playSound)window.playSound('bell');
-    showMsg(sent>0?'Town bell! Villagers run for cover':'Town bell! No garrison space for villagers');
+    showMsg(sent>0?'警钟响起，村民正在避难！':'警钟响起，没有空位供村民避难！');
     if(typeof updateUI==='function')updateUI();
   }
   return sent;
@@ -2291,7 +2291,7 @@ function soundAllClear(team){
   });
   if(team===myTeam){
     if(window.playSound)window.playSound('bell_clear');
-    showMsg('All clear! Villagers return to work');
+    showMsg('警报解除，村民恢复工作');
     if(typeof updateUI==='function')updateUI();
   }
 }
@@ -2342,7 +2342,7 @@ function updateTradeCart(e){
     // No valid pair of Markets left — end the route and idle.
     e.tradeHomeId=null; e.tradeDestId=null; e.tradePhase=null;
     e.carrying=0; e.carryType=null; clearUnitPath(e);
-    feedbackFor(e.team, () => showMsg('Trade Cart needs your Market and another player’s Market.'));
+    feedbackFor(e.team, () => showMsg('贸易马车需要往返于己方市场和另一名玩家的市场之间。'));
     return;
   }
   if(e.tradePhase==null) e.tradePhase='toDest';
@@ -2604,7 +2604,7 @@ function updateVillagerDropoff(e){
     // to wait for.
     e.task=null;
     avoidClear(e,'drops');
-    feedbackFor(e.team, () => showMsg('No drop site for '+e.carryType+'! Build one.'));
+    feedbackFor(e.team, () => showMsg('请建造可以存放'+resourceLabel(e.carryType)+'的资源收集点。'));
     return;
   }
   if(!adjToBuilding(e.x,e.y,drop)){
@@ -2714,7 +2714,7 @@ function updateVillagerBuild(e){
           // (neededAIBuildingWork AND checkNextBuild) instead of re-feeding
           // villagers into an unreachable site forever (a pathfinding storm).
           if(!retryFail(e,RETRY.BUILD,0,6)) return;
-          feedbackFor(e.team, () => showMsg('Building site is unreachable!'));
+          feedbackFor(e.team, () => showMsg('无法到达建筑工地！'));
           bt.buildBackoffUntil=tick+T30(900);
           if(!checkNextBuild(e)){
             e.task=null; // savedTask resume / AI reassignment reroutes from idle
@@ -2745,16 +2745,16 @@ function updateVillagerBuild(e){
       e.explicitReseed = false;
       if (store && store.prepaidFarms > 0) {
         store.prepaidFarms--;
-        feedbackFor(e.team, () => showMsg("Reseed consumed from Mill! (Prepaid remaining: " + store.prepaidFarms + ")"));
+        feedbackFor(e.team, () => showMsg("已使用磨坊的预付补种，剩余次数：" + store.prepaidFarms));
         reseedFarmForFarmer(bt, e);
         return;
       } else if (payWood && store && canAfford(e.team, FARM_RESEED_COST)) {
         spendCost(e.team, FARM_RESEED_COST);
-        feedbackFor(e.team, () => showMsg(`Farm reseeded (-${FARM_RESEED_COST.w} Wood)`));
+        feedbackFor(e.team, () => showMsg(`农田已补种，消耗 ${FARM_RESEED_COST.w} 木材`));
         reseedFarmForFarmer(bt, e);
         return;
       } else {
-        feedbackFor(e.team, () => showMsg(payWood ? "Not enough wood to reseed farm!" : "Farm exhausted — reactivate it or prepay reseeds at the Mill"));
+        feedbackFor(e.team, () => showMsg(payWood ? "木材不足，无法补种农田！" : "农田已耗尽，请重新耕种或在磨坊预付补种费用"));
         // AoE2: the player's farmer idles in the middle of its dry plot (updateIdleFarmer) until given a job.
         if (!aiDrives(e)) {
           e.task = null; e.buildTarget = null; clearGatherTarget(e);
@@ -2872,7 +2872,7 @@ function updateVillagerBuild(e){
           bt.hp = Math.min(bt.maxHp, bt.hp + 1);
         } else {
           if (e.team === myTeam) {
-            showMsg('Not enough resources to repair!');
+            showMsg('资源不足，无法修理！');
           }
           // Same general back-off as an unreachable site: stop feeding
           // villagers into a repair the bank can't pay for; the stamp
@@ -3596,7 +3596,7 @@ function deleteOwnedEntity(en){
     refundFoundation(en); // the OWNING team's resources, not always team 0's
     // Feedback belongs to the OWNER's screen only — under lockstep both
     // peers execute this for either team's delete commands.
-    feedbackFor(en.team, () => showMsg(BLDGS[en.btype].name+' cancelled (refunded)'));
+    feedbackFor(en.team, () => showMsg(BLDGS[en.btype].name+'已取消，费用已退还'));
   }
   en.hp=0;
   // Self-delete has no enemy killer — attribute to GAIA (neutral), not a
@@ -3656,7 +3656,7 @@ function handleDeath(e,killerTeam){
     passabilityChangedAt(e.x,e.y,e.w,e.h);
     // A Town Center lost can be built again by the team's villagers (the knockout is decided below, once it is gone).
     if(e.btype==='TC'&&e.team===localHumanTeam&&!window.__resim&&teamCanRebuild(e.team,e))
-      showMsg('Your Town Center has fallen: your villagers can build another!');
+      showMsg('你的城镇中心已被摧毁，村民可以重建！');
   }
   // Death blood burst — bigger than the per-hit spatter, marks the kill.
   // Bears get a heavier burst to match their bulk.
@@ -3738,8 +3738,8 @@ function handleDeath(e,killerTeam){
       if(!window.__resim){
         let allyAlive=false;
         for(let t=0;t<NUM_TEAMS;t++)if(t!==e.team&&sameSide(t,e.team)&&!defeatedTeams[t])allyAlive=true;
-        if(e.team===localHumanTeam)showMsg(allyAlive?'Your town is lost: you are defeated! Your soldiers can still fight beside your ally.':'Your town is lost: you are defeated!');
-        else if(sameSide(e.team,localHumanTeam))showMsg('Your ally has been knocked out!');
+        if(e.team===localHumanTeam)showMsg(allyAlive?'你的城镇已陷落，你被击败了。幸存的士兵仍可协助盟友作战。':'你的城镇已陷落，你被击败了！');
+        else if(sameSide(e.team,localHumanTeam))showMsg('一名盟友已被击败！');
       }
     }
     checkAllianceVictory();
@@ -4084,14 +4084,14 @@ function updateBuildingResearch(e){
         // its (freshly bumped) army — controlAIMilitary reads this stamp.
         if(AI_STATES&&AI_STATES[e.team])AI_STATES[e.team].lastAgeUpTick=tick;
         if(e.team===myTeam){
-          showMsg('You have advanced to the '+AGES[target].name+'!'+
-            (cardNames.length?' Gained: '+cardNames.join(', ')+'.':''));
+          showMsg('你已进入'+AGES[target].name+'！'+
+            (cardNames.length?'已获得：'+cardNames.join('、')+'。':''));
           if(window.playSound)playSound('victory');
         }
       }else{
         applyTech(e.team,target); // one-time sweep + set the teamTechs bit
         if(e.team===myTeam){
-          showMsg(UPGRADES[target].name+' researched!');
+          showMsg(UPGRADES[target].name+'研究完成！');
           if(window.playSound)playSound('build');
         }
       }
@@ -4114,7 +4114,7 @@ function updateBuildingTraining(e){
              || findSpawnTile(e.x+e.w,e.y+e.h) || findSpawnTile(e.x,e.y); // an all-pocket site still spawns
       if(!spawn){
         if(e.team===myTeam && tick % SHEEP_EAT_EVERY === 0){ // msg throttle (~6 game-s), reuses the cadence const
-          showMsg("Spawn point blocked! Clear area near " + BLDGS[e.btype].name);
+          showMsg(BLDGS[e.btype].name + "的出口被堵住了，请清理周围区域！");
         }
         return;
       }

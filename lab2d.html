@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>2D Animation Lab — Age of Epochs</title>
+<title>二维动画实验室 · 纪元时代</title>
 <style>
   /* The 2D twin of lab3d.html: drives the game's own 2D draw code (drawUnit / drawCorpse) on one specimen — or
      all eight facings at once — with the same bar. Scripts load cache-busted: what you see is the code on disk. */
@@ -24,24 +24,25 @@
 </head>
 <body>
 <div id="lab-bar">
-  <strong>2D Animation Lab</strong>
-  <span class="g"><span class="l">Unit</span><select id="lab-unit">
-    <option value="villager">villager</option><option value="villager-f">villager ♀</option><option>militia</option><option>spearman</option>
-    <option>archer</option><option>scout</option><option>knight</option><option>ram</option><option>trebuchet</option><option value="tradecart">trade cart</option>
-    <option>sheep</option><option>bear</option><option>dragon</option></select></span>
-  <span class="g" id="lab-actions"><span class="l">Action</span></span>
-  <span class="g" id="lab-dirs"><span class="l">Facing</span></span>
-  <span class="g"><span class="l">Play</span>
-    <button id="lab-play" class="on">❚❚</button><button id="lab-step" title="one tick">⏭</button>
-    <label>speed <input id="lab-speed" type="range" min="0.05" max="2" step="0.05" value="1"></label></span>
-  <span class="g"><span class="l">Kit</span>
-    <label>age <select id="lab-age"><option value="0">Dark</option><option value="1" selected>Feudal</option><option value="2">Castle</option></select></label>
-    <label><input type="checkbox" id="lab-techs"> all techs</label>
-    <label>load <select id="lab-load"><option>wood</option><option>gold</option><option>stone</option><option>meat</option><option>wheat</option><option>berries</option></select></label></span>
-  <span class="g"><span class="l">Zoom</span><button data-z="2">2x</button><button data-z="4" class="on">4x</button><button data-z="7">7x</button></span>
-  <span class="g"><label><input type="checkbox" id="lab-guides" checked> ground</label></span>
+  <strong>二维动画实验室</strong>
+  <span class="g"><span class="l">单位</span><select id="lab-unit">
+    <option value="villager">村民</option><option value="villager-f">女村民</option><option value="militia">民兵</option><option value="spearman">长矛兵</option>
+    <option value="archer">弓箭手</option><option value="scout">侦察骑兵</option><option value="knight">骑士</option><option value="ram">攻城冲车</option><option value="trebuchet">巨型投石机</option><option value="tradecart">贸易马车</option>
+    <option value="sheep">绵羊</option><option value="bear">熊</option><option value="dragon">巨龙</option></select></span>
+  <span class="g" id="lab-actions"><span class="l">动作</span></span>
+  <span class="g" id="lab-dirs"><span class="l">朝向</span></span>
+  <span class="g"><span class="l">播放</span>
+    <button id="lab-play" class="on">❚❚</button><button id="lab-step" title="前进一帧">⏭</button>
+    <label>速度 <input id="lab-speed" type="range" min="0.05" max="2" step="0.05" value="1"></label></span>
+  <span class="g"><span class="l">装备</span>
+    <label>时代 <select id="lab-age"><option value="0">黑暗时代</option><option value="1" selected>封建时代</option><option value="2">城堡时代</option></select></label>
+    <label><input type="checkbox" id="lab-techs"> 全部科技</label>
+    <label>携带物 <select id="lab-load"><option value="wood">木材</option><option value="gold">黄金</option><option value="stone">石料</option><option value="meat">肉</option><option value="wheat">小麦</option><option value="berries">浆果</option></select></label></span>
+  <span class="g"><span class="l">缩放</span><button data-z="2">2x</button><button data-z="4" class="on">4x</button><button data-z="7">7x</button></span>
+  <span class="g"><label><input type="checkbox" id="lab-guides" checked> 地面参考线</label></span>
 </div>
 <div id="lab-readout"></div>
+<script src="js/lab-action-names.js"></script>
 <script>
 (function(){
   const v = Date.now();
@@ -63,7 +64,7 @@
   gameStarted = true; window.playSound = null;
   bottomH = 0; H = window.innerHeight - topH;   // (the HUD's bottom bar is hidden: the view is the whole window — else the cull dropped the All-8 grid's lower row)
 
-  const DIRL = ['SE', 'S', 'SW', 'W', 'NW', 'N', 'NE', 'E'];
+  const DIRL = ['东南', '南', '西南', '西', '西北', '北', '东北', '东'];
   const DIRV = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
   // what each unit can do (the button row): walk is a gallop for cavalry, work is a villager's job by its load
   const ACTIONS = { villager: ['idle', 'walk', 'flee', 'carry', 'work', 'build', 'repair', 'fight', 'die'], militia: ['idle', 'walk', 'attack', 'die'], spearman: ['idle', 'walk', 'attack', 'die'],
@@ -165,8 +166,8 @@
       if (S.all) { X.setTransform(dpr, 0, 0, dpr, 0, 0); X.fillStyle = 'rgba(255,255,255,0.7)'; X.font = '12px sans-serif'; X.textAlign = 'center'; X.fillText(DIRL[u.__d], cx, cy + ch * 0.3); }
     });
     const h = specs[0] && horse2DState.get(specs[0].id), sh = specs[0] && sheep2DState.get(specs[0].id);
-    $('lab-readout').textContent = 'tick ' + tick + (h ? '   stride ' + (h.stride % HORSE_STRIDE.gallop / HORSE_STRIDE.gallop).toFixed(2) : '')
-      + (sh && sh.P && sh.gait != null ? '   gait ' + sh.gait.toFixed(2) + '  graze ' + sh.graze.toFixed(2) : '');
+    $('lab-readout').textContent = '模拟帧 ' + tick + (h ? '　步幅 ' + (h.stride % HORSE_STRIDE.gallop / HORSE_STRIDE.gallop).toFixed(2) : '')
+      + (sh && sh.P && sh.gait != null ? '　步态 ' + sh.gait.toFixed(2) + '　吃草 ' + sh.graze.toFixed(2) : '');
     requestAnimationFrame(frame);
   }
   // ---- the bar ----
@@ -174,13 +175,13 @@
   function sync(){
     const acts = ACTIONS[ut()]; if (!acts.includes(S.action)) S.action = acts.includes('walk') ? 'walk' : acts[0];
     $('lab-actions').querySelectorAll('button').forEach(b => b.remove());
-    for (const a of acts) { const b = document.createElement('button'); b.textContent = a === 'walk' && (ut() === 'scout' || ut() === 'knight') ? 'gallop' : a; b.dataset.a = a; b.classList.toggle('on', a === S.action); $('lab-actions').appendChild(b); }
+    for (const a of acts) { const b = document.createElement('button'); b.textContent = a === 'walk' && (ut() === 'scout' || ut() === 'knight') ? LAB_ACTION_NAMES.gallop : LAB_ACTION_NAMES[a]; b.dataset.a = a; b.classList.toggle('on', a === S.action); $('lab-actions').appendChild(b); }
     $('lab-dirs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.d === 'all' ? S.all : !S.all && +b.dataset.d === S.dir));
     document.querySelectorAll('[data-z]').forEach(b => b.classList.toggle('on', +b.dataset.z === S.zoom));
     $('lab-play').textContent = S.paused ? '▶' : '❚❚'; $('lab-play').classList.toggle('on', !S.paused);
     $('lab-unit').value = S.unit; $('lab-age').value = S.age; $('lab-techs').checked = S.techs; $('lab-load').value = S.load;
   }
-  [...DIRL.map((l, i) => [l, i]), ['All 8', 'all']].forEach(([l, d]) => { const b = document.createElement('button'); b.textContent = l; b.dataset.d = d; $('lab-dirs').appendChild(b); });
+  [...DIRL.map((l, i) => [l, i]), ['全部方向', 'all']].forEach(([l, d]) => { const b = document.createElement('button'); b.textContent = l; b.dataset.d = d; $('lab-dirs').appendChild(b); });
   $('lab-actions').onclick = e => { const b = e.target.closest('button'); if (b) S.set({ action: b.dataset.a }); };
   $('lab-dirs').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.set(b.dataset.d === 'all' ? { all: true } : { all: false, dir: +b.dataset.d }); };
   document.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { S.zoom = +b.dataset.z; sync(); });

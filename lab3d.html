@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3D Animation Lab — Age of Epochs</title>
+<title>三维动画实验室 · 纪元时代</title>
 <style>
   /* The lab drives js/pov3d.js's own model + animation builders (the ones the
      character view uses); controls in a fixed bar, the view fills the rest. */
@@ -28,33 +28,34 @@
 </head>
 <body>
 <div id="lab-bar">
-  <strong>3D Animation Lab</strong>
-  <span class="g" id="lab-actions"><span class="l">Action</span></span>
-  <span class="g"><span class="l">Play</span>
+  <strong>三维动画实验室</strong>
+  <span class="g" id="lab-actions"><span class="l">动作</span></span>
+  <span class="g"><span class="l">播放</span>
     <button id="lab-play" class="on">❚❚</button>
-    <label>speed <input id="lab-speed" type="range" min="0.1" max="2" step="0.05" value="1"></label>
+    <label>速度 <input id="lab-speed" type="range" min="0.1" max="2" step="0.05" value="1"></label>
   </span>
-  <span class="g"><span class="l">Phase</span><input id="lab-phase" type="range" min="0" max="1" step="0.005" value="0"><span id="lab-pv">0.00</span></span>
-  <span class="g"><span class="l">View</span>
-    <button data-cam="side">Side</button><button data-cam="front">Front</button><button data-cam="q" class="on">¾</button><button data-cam="back">Behind</button>
+  <span class="g"><span class="l">动画进度</span><input id="lab-phase" type="range" min="0" max="1" step="0.005" value="0"><span id="lab-pv">0.00</span></span>
+  <span class="g"><span class="l">视角</span>
+    <button data-cam="side">侧面</button><button data-cam="front">正面</button><button data-cam="q" class="on">¾</button><button data-cam="back">背面</button>
   </span>
-  <span class="g"><span class="l">Unit</span><select id="lab-unit"><option>villager</option><option>militia</option><option>spearman</option><option>archer</option><option>scout</option><option>knight</option><option>ram</option><option>trebuchet</option><option value="tradecart">trade cart</option><option>sheep</option><option>bear</option><option>dragon</option></select>
-    <label>age <select id="lab-age"><option value="0">Dark</option><option value="1">Feudal</option><option value="2">Castle</option></select></label>
-    <label>attack <select id="lab-atk"><option value="0">base</option><option value="1">Forging</option><option value="2">Iron Casting</option></select></label>
-    <label>armor <select id="lab-arm"><option value="0">tunic</option><option value="1">scale</option><option value="2">chain</option></select></label>
-    <label><input type="checkbox" id="lab-fletch"> fletching</label>
-    <label>detail <select id="lab-poly"><option value="1">lab (full)</option><option value="game">game: near</option><option value="low">game: far</option></select></label>
+  <span class="g"><span class="l">单位</span><select id="lab-unit"><option value="villager">村民</option><option value="militia">民兵</option><option value="spearman">长矛兵</option><option value="archer">弓箭手</option><option value="scout">侦察骑兵</option><option value="knight">骑士</option><option value="ram">攻城冲车</option><option value="trebuchet">巨型投石机</option><option value="tradecart">贸易马车</option><option value="sheep">绵羊</option><option value="bear">熊</option><option value="dragon">巨龙</option></select>
+    <label>时代 <select id="lab-age"><option value="0">黑暗时代</option><option value="1">封建时代</option><option value="2">城堡时代</option></select></label>
+    <label>攻击 <select id="lab-atk"><option value="0">基础</option><option value="1">锻造</option><option value="2">铸铁</option></select></label>
+    <label>护甲 <select id="lab-arm"><option value="0">布衣</option><option value="1">鳞甲</option><option value="2">锁子甲</option></select></label>
+    <label><input type="checkbox" id="lab-fletch"> 制箭术</label>
+    <label>模型精度 <select id="lab-poly"><option value="1">完整模型</option><option value="game">游戏近景</option><option value="low">游戏远景</option></select></label>
     <span id="lab-tris" style="opacity:.7"></span></span>
-  <span class="g"><span class="l">Building</span><select id="lab-bldg"><option value="">—</option></select><span style="opacity:.6">(phase = build progress)</span>
-    <label><input type="checkbox" id="lab-dmg"> damage</label> <label>health <input id="lab-hp" type="range" min="0" max="1" step="0.01" value="1"></label><button id="lab-fall">collapse</button></span>
-  <span class="g"><span class="l">Villager</span><button id="lab-female">♀ female</button>
-    <label>resource <select id="lab-load"><option>wood</option><option>stone</option><option>gold</option><option value="food">wheat</option><option>wool</option><option>berries</option></select></label>
-    <label>held tool <select id="lab-tool"><option value="">none</option><option>axe</option><option>pick</option><option>mallet</option><option>scythe</option></select></label></span>
+  <span class="g"><span class="l">建筑</span><select id="lab-bldg"><option value="">—</option></select><span style="opacity:.6">（动画进度对应建造进度）</span>
+    <label><input type="checkbox" id="lab-dmg"> 显示损毁</label> <label>生命值 <input id="lab-hp" type="range" min="0" max="1" step="0.01" value="1"></label><button id="lab-fall">倒塌</button></span>
+  <span class="g"><span class="l">村民</span><button id="lab-female">♀ 女性</button>
+    <label>资源 <select id="lab-load"><option value="wood">木材</option><option value="stone">石料</option><option value="gold">黄金</option><option value="food">小麦</option><option value="wool">羊毛</option><option value="berries">浆果</option></select></label>
+    <label>手持工具 <select id="lab-tool"><option value="">无</option><option value="axe">斧头</option><option value="pick">矿镐</option><option value="mallet">木槌</option><option value="scythe">镰刀</option></select></label></span>
 </div>
 <div id="lab-view"></div>
 <div id="lab-readout"></div>
-<div id="lab-hint">drag to orbit · scroll to zoom</div>
+<div id="lab-hint">拖动旋转视角，滚动滚轮缩放</div>
 
+<script src="js/lab-action-names.js"></script>
 <script src="js/page-shell.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/core.js"></script>
@@ -213,7 +214,7 @@
     document.querySelectorAll('[data-kind]').forEach(b => b.remove());
     if (!list.includes(kind)) kind = list.includes('attack') ? 'attack' : list[0];
     for (const k of list) {
-      const b = document.createElement('button'); b.textContent = k; b.dataset.kind = k; if (k === kind) b.classList.add('on');
+      const b = document.createElement('button'); b.textContent = LAB_ACTION_NAMES[k]; b.dataset.kind = k; if (k === kind) b.classList.add('on');
       b.onclick = () => { kind = k; document.querySelectorAll('[data-kind]').forEach(x => x.classList.toggle('on', x === b)); };
       $('lab-actions').appendChild(b);
     }
@@ -231,9 +232,10 @@
   $('lab-female').onclick = () => { female = !female; $('lab-female').classList.toggle('on', female); };
   $('lab-play').onclick = () => { playing = !playing; $('lab-play').textContent = playing ? '❚❚' : '▶'; $('lab-play').classList.toggle('on', playing); };
   $('lab-phase').oninput = e => { t = +e.target.value; playing = false; $('lab-play').textContent = '▶'; $('lab-play').classList.remove('on'); };
-  $('lab-readout').textContent = 'collision check (≥0 = clear)\n' + LAB.check();
+  $('lab-readout').textContent = '碰撞检测（≥0 表示无碰撞）\n' + LAB.check(
+    (action, gap, phase) => LAB_ACTION_NAMES[action] + '　最小间隙 ' + gap + '　动画进度 ' + phase);
   // A building going up: its construction site at the phase (the game's constructionSite).
-  for (const b of LAB.buildingTypes) { const o = document.createElement('option'); o.value = o.textContent = b; $('lab-bldg').appendChild(o); }
+  for (const b of LAB.buildingTypes) { const o = document.createElement('option'); o.value = b; o.textContent = BLDGS[b].name; $('lab-bldg').appendChild(o); }
   let site = null;
   const pickBldg = () => { if (site) { scene.remove(site.obj); LAB.dispose(site.obj); site = null; }
     for (const c of bits.splice(0)) { scene.remove(c.m); c.m.geometry.dispose(); c.m.material.dispose(); } // (the villager's chips and dust: not on a building's stage)
@@ -294,7 +296,7 @@
       if (current) { scene.remove(current); LAB.dispose(current); }
       current = LAB.framePoly(poly, kind, Math.round(t * 120) / 120, female, opts); scene.add(current); key = k2;
       let tris = 0; current.traverse(o => { if (o.isMesh && o.geometry) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
-      $('lab-tris').textContent = Math.round(tris).toLocaleString() + ' tris';   // (outline hulls included)
+      $('lab-tris').textContent = Math.round(tris).toLocaleString('zh-CN') + ' 个三角面';   // (outline hulls included)
     }
     placeCam(); renderer.render(scene, ortho || camera);
   };

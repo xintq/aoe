@@ -50,12 +50,12 @@ const LOBBY_MAX_PLAYERS = 10;   // any human/AI mix; 5+ sit on a ring round the 
 // remembered name, and AI seats alike) — editable in the lobby; a chosen
 // name persists via localStorage('aoePlayerName') and wins next time.
 const LOBBY_NAME_POOL = [
-  'Sir Lags-a-Lot', 'Wololo Wizard', 'Sheep Rustler', 'Baron von Boar',
-  'Castle Dropper', 'Idle Villager', 'Herbert the Herder', 'Trebuchet Ted',
-  'Gold Hoarder', 'Farm Reseeder', 'Scout Rusher', 'Wall Enjoyer',
-  'Relic Gremlin', 'Duke of Deer', 'Petard Pete', 'Quickwall Quinn',
-  'Berry Baron', 'Militia Mike', 'Tower Toni', 'Saint Wololo',
-  'Count Anti-Cav', 'Marquis de Mangonel', 'Loom Skipper', 'Deer Pusher',
+  '延迟爵士', '沃洛洛法师', '顺手牵羊', '野猪男爵',
+  '前线起堡人', '闲置村民', '牧羊人赫伯特', '巨投泰德',
+  '囤金大王', '补田能手', '快马斥候', '筑墙爱好者',
+  '圣物小妖', '麋鹿公爵', '爆破手皮特', '快墙高手',
+  '浆果男爵', '民兵迈克', '箭塔托尼', '沃洛洛圣徒',
+  '反骑伯爵', '投石侯爵', '忘点织布的村民', '赶鹿高手',
 ];
 function lobbyRandomName(){
   let used = new Set((lobbyState ? lobbyState.seats : []).map(s => (s.name || '').trim()));
@@ -199,17 +199,17 @@ function onGuestLeftLobby(seat){
   }
   if (typeof netConnectedGuestSeats === 'function' && netConnectedGuestSeats().length > 0) {
     lobbyBroadcast();
-    if (typeof showMsg === 'function') showMsg('A player left the lobby');
+    if (typeof showMsg === 'function') showMsg('一名玩家离开了大厅');
     return;
   }
   window.__mpSession.inLobby = false;
   lobbyState = null;
   showMenuPanel('main');
   if (typeof showMpStatus === 'function') {
-    showMpStatus('Waiting for opponent to join…', lobbyShareLink || undefined);
+    showMpStatus('正在等待对手加入……', lobbyShareLink || undefined);
   }
   show('mp-cancel-btn', true);
-  if (typeof showMsg === 'function') showMsg('Opponent left — waiting for a new opponent');
+  if (typeof showMsg === 'function') showMsg('对手已离开，正在等待其他玩家加入');
 }
 
 // Host: kick a human guest out of the lobby (✕ on their row). Their record
@@ -386,7 +386,7 @@ function renderLobby(){
       readyBtn.style.display = '';
       let me = lobbyState.seats[lobbyMySeatIndex()];
       let ready = me && me.ready;
-      readyBtn.innerHTML = menuIcon('check') + (ready ? 'Ready (waiting for host)' : 'Ready');
+      readyBtn.innerHTML = menuIcon('check') + (ready ? '已准备，等待房主开始' : '准备');
     }
     if (startBtn) startBtn.style.display = 'none';
   } else {
@@ -401,7 +401,7 @@ function renderLobby(){
   if (hint) {
     let msg = '';
     if (netRole === 'host' && !lobbyCanStart()) {
-      msg = 'Waiting for players to ready up…';
+      msg = '正在等待其他玩家准备……';
     }
     hint.textContent = msg;
     hint.style.display = msg ? '' : 'none';
@@ -426,6 +426,8 @@ function renderLobbyRoster(){
   if (!roster) return;
   // Preserve the caret if a name input is focused (all peers re-render on sync).
   let active = document.activeElement;
+  // Replacing a focused text field would dismiss the Chinese IME candidate list.
+  if (active && active.classList.contains('lobby-seat-name') && active.dataset.composing) return;
   let keepCaret = (active && active.tagName === 'INPUT' && active.classList.contains('lobby-seat-name'))
     ? active.selectionStart : null;
   roster.textContent = '';
@@ -461,7 +463,7 @@ function buildSeatRow(seat, t){
     b.type = 'button';
     b.className = 'lobby-swatch lobby-swatch-sel';
     b.style.background = PLAYER_TEAM_COLORS[seat.colorIdx];
-    b.title = 'Click to change colour';
+    b.title = '点击切换颜色';
     b.onclick = () => {
       let n = lobbyPaletteSize();
       for (let step = 1; step <= n; step++) {
@@ -485,8 +487,15 @@ function buildSeatRow(seat, t){
     input.type = 'text';
     input.maxLength = LOBBY_NAME_MAX;
     input.value = seat.name || '';
-    input.placeholder = 'Your name';
-    input.oninput = () => lobbyEditName(input.value);
+    input.placeholder = '你的昵称';
+    input.addEventListener('compositionstart', () => { input.dataset.composing = 'true'; });
+    input.addEventListener('compositionend', () => {
+      delete input.dataset.composing;
+      lobbyEditName(input.value);
+    });
+    input.oninput = () => {
+      if (!input.dataset.composing && seat.name !== input.value) lobbyEditName(input.value);
+    };
     input.onkeydown = (e) => e.stopPropagation();
     row.appendChild(input);
   } else {
@@ -514,11 +523,11 @@ function buildSeatRow(seat, t){
     if (i === t || o.type !== 'human' || o.with != null) return;
     let op = document.createElement('option');
     op.value = 'w' + i;
-    op.textContent = 'with ' + lobbySeatLabel(o, i);
+    op.textContent = '与' + lobbySeatLabel(o, i) + '共用城镇';
     teamSel.appendChild(op);
   });
   teamSel.value = town ? 'w' + seat.with : seat.team == null ? '' : String(seat.team);
-  teamSel.title = 'Team (– = no team), or share another player’s town';
+  teamSel.title = '选择队伍（– 表示独立作战），或与其他玩家共用城镇';
   teamSel.disabled = !canEditTeam;
   teamSel.onchange = () => {
     const v = teamSel.value;
@@ -535,27 +544,27 @@ function buildSeatRow(seat, t){
   if (seat.type === 'ai' && !AI_PLAN_MENU) {
     let badge = document.createElement('span');
     badge.className = 'lobby-seat-badge';
-    badge.textContent = 'AI';
+    badge.textContent = '电脑';
     row.appendChild(badge);
   } else if (seat.type === 'ai') {   // the AI's plan: the host picks; guests see which (a custom plan by its name)
     let sel = document.createElement('select');
     sel.className = 'lobby-team-select lobby-aiplan';
-    for (const k of aiPlanKeys()) { let o = document.createElement('option'); o.value = k; o.textContent = k === 'default' ? 'AI' : k === 'custom' && seat.aiPlan === 'custom' && seat.aiScript ? seat.aiScript.name : aiPlanLabel(k); sel.appendChild(o); }
+    for (const k of aiPlanKeys()) { let o = document.createElement('option'); o.value = k; o.textContent = k === 'custom' && seat.aiPlan === 'custom' && seat.aiScript ? seat.aiScript.name : aiPlanLabel(k); sel.appendChild(o); }
     sel.value = seat.aiPlan || 'default';
-    sel.title = 'How this computer player plays';
+    sel.title = '电脑玩家采用的策略';
     sel.disabled = netRole !== 'host';
     sel.onchange = () => lobbySetAiPlan(t, sel.value);
     row.appendChild(sel);
   } else if (t === 0) {
     let badge = document.createElement('span');
     badge.className = 'lobby-seat-badge';
-    badge.textContent = 'Host';
+    badge.textContent = '房主';
     row.appendChild(badge);
   } else {
     let dot = document.createElement('span');
     let state = !seat.present ? 'waiting' : seat.ready ? 'ready' : 'notready';
     dot.className = 'lobby-seat-status status-' + state;
-    dot.title = state === 'ready' ? 'Ready' : state === 'notready' ? 'Not ready' : 'Waiting for player';
+    dot.title = state === 'ready' ? '已准备' : state === 'notready' ? '未准备' : '等待玩家加入';
     row.appendChild(dot);
   }
 
@@ -565,7 +574,7 @@ function buildSeatRow(seat, t){
     rm.type = 'button';
     rm.className = 'lobby-mini-btn';
     rm.textContent = '✕';
-    rm.title = seat.type === 'ai' ? 'Remove AI' : 'Kick player';
+    rm.title = seat.type === 'ai' ? '移除电脑玩家' : '将玩家移出房间';
     rm.onclick = () => seat.type === 'ai' ? lobbyRemoveAi(t) : lobbyKickHuman(t);
     row.appendChild(rm);
   }
@@ -574,9 +583,9 @@ function buildSeatRow(seat, t){
 
 function lobbySeatLabel(seat, t){
   let name = (seat.name && seat.name.trim()) ? seat.name.trim() : null;
-  if (seat.type === 'ai') return name || 'Computer';
-  if (!seat.present) return 'Open slot';
-  return name || ('Player ' + (t + 1));
+  if (seat.type === 'ai') return name || '电脑';
+  if (!seat.present) return '空位';
+  return name || ('玩家 ' + (t + 1));
 }
 
 // Colors held by OTHER present HUMAN seats — a human can't take another human's
@@ -746,7 +755,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (input) {
     input.addEventListener('keydown', e => {
       e.stopPropagation();
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
         if (typeof sendChatMessage === 'function') sendChatMessage(input.value);
         input.value = '';
       }

@@ -185,7 +185,7 @@ function execCommand(cmd, team, seat = team){
       // trusted from the wire.
       if (seat === 0 && cmd.v >= 0.5 && cmd.v <= 4) {
         setGameSpeed(cmd.v);
-        if (typeof showMsg === 'function') showMsg('Game speed: ' + (cmd.v >= 4 ? 'Fast' : cmd.v >= 2 ? 'Slow' : cmd.v + 'x'));
+        if (typeof showMsg === 'function') showMsg('游戏速度：' + (cmd.v >= 4 ? '快速' : cmd.v >= 2 ? '慢速' : cmd.v + ' 倍'));
       }
       break;
     case 'set-controller':
@@ -211,7 +211,7 @@ function execCommand(cmd, team, seat = team){
         for (const u of entities) if (u.team === cmd.t && u.possessed) u.possessed = false;
         // Everyone should see this, not just the issuer (feedbackFor would
         // limit it to the host) — only a resim replay stays quiet.
-        if (!window.__resim && typeof showMsg === 'function') showMsg(cmd.standIn ? 'The AI is playing for ' + teamName(cmd.t) + ' until they return' : teamName(cmd.t) + "'s seat was handed to the AI");
+        if (!window.__resim && typeof showMsg === 'function') showMsg(cmd.standIn ? '电脑将临时代替' + teamName(cmd.t) + '，直至其返回' : teamName(cmd.t) + '的席位已交给电脑');
       }
       break;
     case 'autopilot':
@@ -226,7 +226,7 @@ function execCommand(cmd, team, seat = team){
         } else {
           teamControllers[team] = { type: 'human' };
         }
-        feedbackFor(team, () => showMsg(cmd.on ? 'The AI is running your town' : 'You are back in command'));
+        feedbackFor(team, () => showMsg(cmd.on ? '电脑已接管你的城镇' : '你已恢复指挥'));
       }
       break;
     case 'possess': {
@@ -435,7 +435,7 @@ function execGarrison(cmd, team){
     else pathToContact(u, b);
     room--; sent++;
   });
-  feedbackFor(team, () => { if (!sent && typeof showMsg === 'function') showMsg('No room to garrison'); });
+  feedbackFor(team, () => { if (!sent && typeof showMsg === 'function') showMsg('驻扎位置已满'); });
   if (team === myTeam && typeof updateUI === 'function') updateUI();
 }
 
@@ -692,12 +692,12 @@ function execMarketTrade(cmd, team){
   let mp = marketPrices;
   let price = mp[res];
   if (cmd.dir === 'buy') {
-    if (store.gold < price) { feedbackFor(team, () => showMsg('Not enough gold.')); return; }
+    if (store.gold < price) { feedbackFor(team, () => showMsg('黄金不足。')); return; }
     store.gold -= price;
     store[res] += MARKET_LOT;
     mp[res] = Math.min(MARKET_PRICE_MAX, price + MARKET_PRICE_STEP);
   } else if (cmd.dir === 'sell') {
-    if (store[res] < MARKET_LOT) { feedbackFor(team, () => showMsg('Not enough ' + res + ' to sell.')); return; }
+    if (store[res] < MARKET_LOT) { feedbackFor(team, () => showMsg(resourceLabel(res) + '不足，无法出售。')); return; }
     store[res] -= MARKET_LOT;
     store.gold += Math.floor(price * marketSellRatio(team) / 100);
     mp[res] = Math.max(MARKET_PRICE_MIN, price - MARKET_PRICE_STEP);
@@ -874,7 +874,7 @@ function execUnitCommand(cmd){
       if (validMkt) {
         let home = nearestMarket(s, true, true);
         if (!home) {
-          feedbackFor(s.team, () => showMsg('Build your own Market before trading.'));
+          feedbackFor(s.team, () => showMsg('请先建造自己的市场，再进行贸易。'));
         } else {
           s.tradeDestId = mkt.id; s.tradeHomeId = home.id; s.tradePhase = 'toDest';
           s.target = null; s.task = null; clearUnitPath(s);
@@ -1026,7 +1026,7 @@ function execUnitCommand(cmd){
     }
   });
   if (farmsFullTeam !== null)
-    feedbackFor(farmsFullTeam, () => showMsg('Farms full: ' + FARM_MAX_FARMERS + ' farmers per farm. Build another farm.'));
+    feedbackFor(farmsFullTeam, () => showMsg('农田已满，每块农田最多容纳 ' + FARM_MAX_FARMERS + ' 名村民。请建造新的农田。'));
 }
 
 // ---- Shared building-placement primitives ----
@@ -1105,8 +1105,8 @@ function execBuildPlacement(cmd){
   if (vils.length === 0) return;
   let r = placeBuilding(btype, tile.x, tile.y, myTeam);
   if (r.bldg) { dispatchBuilders(vils, r.bldg); return; }
-  if (r.fail === 'afford') feedbackFor(myTeam, () => showMsg('Not enough resources!'));
-  else if (r.fail === 'place') feedbackFor(myTeam, () => { showMsg('Can\'t build here!'); if (window.playSound) playSound('error'); });
+  if (r.fail === 'afford') feedbackFor(myTeam, () => showMsg('资源不足！'));
+  else if (r.fail === 'place') feedbackFor(myTeam, () => { showMsg('此处无法建造！'); if (window.playSound) playSound('error'); });
 }
 // Queue villagers onto a build target and send each idle one to it (pathToBuilding:
 // farm plot, else cheapest-walk contact tile).
@@ -1155,7 +1155,7 @@ function execWallDrag(cmd){
     let r = placeBuilding(wallB, t.x, t.y, myTeam, true);
     if (r.upgrade) { upgrades.push(r.upgrade); targets.push(r.upgrade); }
     else if (r.bldg) targets.push(r.bldg);
-    else if (r.fail === 'afford') feedbackFor(myTeam, () => { showMsg('Not enough stone!'); if (window.playSound) playSound('error'); });
+    else if (r.fail === 'afford') feedbackFor(myTeam, () => { showMsg('石料不足！'); if (window.playSound) playSound('error'); });
   });
   // Batch the counterpart upgrades (one afford/salvage pass, like the button). A
   // batch that can't afford aborts inside applyStoneUpgrade — drop those targets.
@@ -1167,9 +1167,9 @@ function execWallDrag(cmd){
 function execTrainUnit(bldg, utype){
   let result = queueUnit(bldg, utype);
   feedbackFor(myTeam, () => {
-    if (result.reason === 'pop') showMsg('Need more houses!');
-    else if (result.reason === 'resources') showMsg('Not enough resources!');
-    else if (result.reason === 'age') showMsg('Requires the ' + AGES[ageReq(utype)].name + '!');
+    if (result.reason === 'pop') showMsg('人口已满，请建造住房！');
+    else if (result.reason === 'resources') showMsg('资源不足！');
+    else if (result.reason === 'age') showMsg('需要达到' + AGES[ageReq(utype)].name + '！');
     if (result.reason && window.playSound) playSound('error');
   });
 }
@@ -1191,15 +1191,15 @@ function execResearch(bldg, target){
   if (target === 'age') {
     let next = teamAge[bldg.team] + 1;
     if (next >= AGES.length) return;
-    if (ageResearching(bldg.team)) { feedbackFor(bldg.team, () => showMsg('Already advancing!')); return; } // (a second TC charged the age twice)
+    if (ageResearching(bldg.team)) { feedbackFor(bldg.team, () => showMsg('时代升级已在进行中！')); return; } // (a second TC charged the age twice)
     let cost = AGES[next].cost;
     if (!canAfford(bldg.team, cost)) {
-      feedbackFor(bldg.team, () => { showMsg('Not enough resources to advance!'); if (window.playSound) playSound('error'); });
+      feedbackFor(bldg.team, () => { showMsg('资源不足，无法升级时代！'); if (window.playSound) playSound('error'); });
       return;
     }
     spendCost(bldg.team, cost);
     bldg.research = { target: next, tick: 0 }; // numeric target = age-up (timed at the TC)
-    feedbackFor(bldg.team, () => showMsg('Advancing to the ' + AGES[next].name + '…'));
+    feedbackFor(bldg.team, () => showMsg('正在升级至' + AGES[next].name + '…'));
   } else {
     let c = UPGRADES[target];
     if (!c || !canResearch(bldg.team, target)) return; // unknown/owned/age-locked/prereq
@@ -1208,18 +1208,18 @@ function execResearch(bldg, target){
     // when we re-add research duration + prices.
     if (INSTANT_TECH_RESEARCH) {
       applyTech(bldg.team, target);
-      feedbackFor(bldg.team, () => { showMsg(c.name + ' researched!'); if (window.playSound) playSound('build'); });
+      feedbackFor(bldg.team, () => { showMsg(c.name + '研究完成！'); if (window.playSound) playSound('build'); });
     } else {
       // TECH_PRICES gates cost — off = free (only the timed clock gates it).
       if (TECH_PRICES) {
         if (!canAfford(bldg.team, c.cost)) {
-          feedbackFor(bldg.team, () => { showMsg('Not enough resources to research!'); if (window.playSound) playSound('error'); });
+          feedbackFor(bldg.team, () => { showMsg('资源不足，无法研究！'); if (window.playSound) playSound('error'); });
           return;
         }
         spendCost(bldg.team, c.cost);
       }
       bldg.research = { target: target, tick: 0 }; // string target = tech (timed on the owning building)
-      feedbackFor(bldg.team, () => showMsg('Researching ' + c.name + '…'));
+      feedbackFor(bldg.team, () => showMsg('正在研究' + c.name + '…'));
     }
   }
   if (typeof updateUI === 'function') updateUI();
@@ -1258,7 +1258,7 @@ function applyStoneUpgrade(pieces, team){
   if (!pieces.length) return false;
   let locked = pieces.find(en => !isUnlocked(team, WALL_STONE_MATCH[en.btype]));
   if (locked) {
-    feedbackFor(team, () => { showMsg('Requires the ' + AGES[ageReq(WALL_STONE_MATCH[locked.btype])].name + '!'); if (window.playSound) playSound('error'); });
+    feedbackFor(team, () => { showMsg('需要达到' + AGES[ageReq(WALL_STONE_MATCH[locked.btype])].name + '！'); if (window.playSound) playSound('error'); });
     return false;
   }
   let cost = {}, refund = {};
@@ -1271,7 +1271,7 @@ function applyStoneUpgrade(pieces, team){
   // Afford check counts the salvage credit (it lands before the charge).
   let store = resourceStore(team);
   if (!Object.entries(cost).every(([k, v]) => store[resourceName(k)] + (refund[k] || 0) >= v)) {
-    feedbackFor(team, () => { showMsg('Not enough resources!'); if (window.playSound) playSound('error'); });
+    feedbackFor(team, () => { showMsg('资源不足！'); if (window.playSound) playSound('error'); });
     return false;
   }
   Object.entries(refund).forEach(([k, v]) => { store[resourceName(k)] += v; });
@@ -1298,10 +1298,9 @@ function applyStoneUpgrade(pieces, team){
   });
   feedbackFor(team, () => {
     let allTowers = pieces.every(p => p.btype === 'TOWER');
-    showMsg((allTowers
-      ? (pieces.length > 1 ? pieces.length + ' towers' : 'Tower') + ' salvaged — Watch Tower'
-      : pieces.length + ' wall piece' + (pieces.length > 1 ? 's' : '') + ' salvaged — stone')
-      + ' under construction, send villagers to build');
+    const structure = allTowers ? '木塔' : '木栅墙段';
+    const upgrade = allTowers ? '瞭望塔' : '石制防御工事';
+    showMsg(`已拆除 ${pieces.length} 处${structure}，请派村民建造${upgrade}。`);
     if (window.playSound) playSound('build', pieces[0].x, pieces[0].y);
   });
   if (typeof updateUI === 'function') updateUI();
@@ -1323,7 +1322,7 @@ function execGateLock(cmd, team){
   let locked = !!cmd.locked;
   gates.forEach(g => { g.locked = locked; markMapDirty(g.x, g.y); passabilityChangedAt(g.x, g.y, g.w, g.h); });
   feedbackFor(team, () => {
-    showMsg((locked ? 'Gate locked' : 'Gate unlocked') + (gates.length > 1 ? ' ×' + gates.length : ''));
+    showMsg((locked ? '城门已锁定' : '城门已解锁') + (gates.length > 1 ? ' ×' + gates.length : ''));
     if (window.playSound) playSound('click');
   });
   if (typeof updateUI === 'function') updateUI();
@@ -1336,10 +1335,10 @@ function execCancelResearch(bldg){
   if (!bldg.research) return;
   let t = bldg.research.target;
   let cost = (typeof t === 'number') ? AGES[t].cost : UPGRADES[t].cost;
-  let label = (typeof t === 'number') ? 'Age research' : UPGRADES[t].name;
+  let label = (typeof t === 'number') ? '时代升级' : UPGRADES[t].name;
   refundCost(bldg.team, cost);
   bldg.research = undefined;
-  feedbackFor(bldg.team, () => showMsg(label + ' cancelled (refunded)'));
+  feedbackFor(bldg.team, () => showMsg(label + '已取消，费用已退还'));
   if (typeof updateUI === 'function') updateUI();
 }
 
@@ -1356,20 +1355,20 @@ function execCancelQueue(bldgId, idx, team){
   bldg.queue.splice(idx, 1);
   refundCost(bldg.team, refund);
   if (idx === 0) bldg.trainTick = 0;
-  feedbackFor(myTeam, () => showMsg(UNITS[utype].name + ' cancelled (refunded)'));
+  feedbackFor(myTeam, () => showMsg(UNITS[utype].name + '已取消，费用已退还'));
 }
 
 // Farm economy (resolvers: prepayFarm/reactivateFarm, js/ui.js).
 function prepayFarmNow(){
   let cost = FARM_RESEED_COST;
   if (!canAfford(myTeam, cost)) {
-    feedbackFor(myTeam, () => { showMsg('Not enough wood!'); if (window.playSound) playSound('error'); });
+    feedbackFor(myTeam, () => { showMsg('木材不足！'); if (window.playSound) playSound('error'); });
     return;
   }
   spendCost(myTeam, cost);
   let store = resourceStore(myTeam);
   store.prepaidFarms = (store.prepaidFarms || 0) + 1;
-  feedbackFor(myTeam, () => showMsg(`Farm reseed prepaid (Queue: ${store.prepaidFarms})`));
+  feedbackFor(myTeam, () => showMsg(`已预付农田补种费用，剩余 ${store.prepaidFarms} 次`));
   if (typeof updateUI === 'function') updateUI();
 }
 
@@ -1381,7 +1380,7 @@ function cancelReseedNow(){
   if ((store.prepaidFarms || 0) <= 0) return;
   store.prepaidFarms--;
   refundCost(myTeam, FARM_RESEED_COST);
-  feedbackFor(myTeam, () => showMsg(`Reseed cancelled (+${FARM_RESEED_COST.w} Wood). Queue: ${store.prepaidFarms}`));
+  feedbackFor(myTeam, () => showMsg(`已取消补种，退还 ${FARM_RESEED_COST.w} 木材，剩余 ${store.prepaidFarms} 次`));
   if (typeof updateUI === 'function') updateUI();
 }
 
@@ -1389,11 +1388,11 @@ function reactivateFarmNow(farm){
   if (!farm.exhausted) return;
   let cost = FARM_RESEED_COST;
   if (!canAfford(myTeam, cost)) {
-    feedbackFor(myTeam, () => { showMsg('Not enough wood!'); if (window.playSound) playSound('error'); });
+    feedbackFor(myTeam, () => { showMsg('木材不足！'); if (window.playSound) playSound('error'); });
     return;
   }
   spendCost(myTeam, cost);
   reseedFarm(farm);
-  feedbackFor(myTeam, () => showMsg('Farm reactivated!'));
+  feedbackFor(myTeam, () => showMsg('农田已恢复耕作！'));
   if (typeof updateUI === 'function') updateUI();
 }

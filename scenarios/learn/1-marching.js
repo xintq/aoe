@@ -1,7 +1,7 @@
 // Learn to Play lesson (js/scenario-ui.js loads it on demand; vocabulary: docs/scenarios.md)
 SCENARIOS["learn-1"] =
 {
-  "title": "Marching and Fighting",
+  "title": "行军与战斗",
   "map": "small",
   "seed": 11,
   "numTeams": 3,
@@ -9,7 +9,7 @@ SCENARIOS["learn-1"] =
   "controllers": ["human", "human", "human"],
   "alliances": [0, 1, 0],
   "aloof": [2],
-  "names": ["Scots", "English", "Scottish village"],
+  "names": ["苏格兰人", "英格兰人", "苏格兰村庄"],
   "colors": [0, 1, 6],
   "resources": [
     {"food": 0, "wood": 0, "gold": 0, "stone": 0},
@@ -215,25 +215,25 @@ SCENARIOS["learn-1"] =
     "raid": {"x": 22, "y": 2, "w": 3, "h": 1}
   },
   "objectives": [
-    {"id": "march", "text": "Follow the gold flags to the Scottish village."},
-    {"id": "camp", "text": "Destroy the English camp by the river."},
-    {"id": "defend", "text": "Defend the village from the English raiders."}
+    {"id": "march", "text": "沿着金旗前往苏格兰村庄。"},
+    {"id": "camp", "text": "摧毁河边的英军营地。"},
+    {"id": "defend", "text": "守住村庄，击退英军袭击者。"}
   ],
   "triggers": [
-    {"id": "lost", "when": [{"atMost": "military", "team": 0, "n": 0}], "do": [{"say": "Your soldiers have fallen. The lesson is lost."}, {"lose": true}]}
+    {"id": "lost", "when": [{"atMost": "military", "team": 0, "n": 0}], "do": [{"say": "你的士兵已全部阵亡，本课挑战失败。"}, {"lose": true}]}
   ],
   "steps": [
-    {"do": [{"goal": "march"}, {"say": "Scotland, 1297. English soldiers hold the land, and the clans are scattered. You lead a single swordsman. {Click} him to select him.", "task": "{Click} your swordsman to select him."}]},
-    {"hint": {"select": "#hero"}, "when": [{"ui": "select", "what": "#hero"}], "do": [{"marker": "a"}, {"say": "A selected unit shows a ring at its feet. Now {order} the ground inside the gold flag to march there.", "task": "{Order} the ground inside the gold flag."}]},
-    {"hint": {"with": "#hero"}, "when": [{"inArea": "a", "what": "#hero"}], "do": [{"unmark": "a"}, {"marker": "b"}, {"say": "Well marched! The next flag lies off to the west, beyond the edge of the screen. To move your view, {pan}. Find the flag and march to it.", "task": "Move the view to find the next flag, then march there."}]},
-    {"hint": {"with": "#hero"}, "when": [{"inArea": "b", "what": "#hero"}], "do": [{"unmark": "b"}, {"marker": "c"}, {"say": "See the black ground? That land is unexplored. Your units reveal it as they go, and areas they leave turn grey: you remember the land, but cannot see who is there now. Some Scots wait at the next flag.", "task": "March to the next flag."}]},
-    {"hint": {"with": "#hero"}, "when": [{"inArea": "c", "what": "#hero"}], "do": [{"unmark": "c"}, {"convert": "#clan", "from": 2, "to": 0}, {"say": "The clansmen join you! To select a whole group at once, {box}.", "task": "Select your whole army."}]},
-    {"hint": {"select": "military", "n": 4}, "when": [{"ui": "select", "what": "military", "n": 4}], "do": [{"marker": "ford"}, {"say": "Your army is selected. {Order} the ground and they all march together. Lead them north to the ford, the only place to cross the river.", "task": "Lead your army to the ford."}]},
-    {"hint": {"with": "military"}, "when": [{"inArea": "ford", "what": "military", "n": 3}], "do": [{"unmark": "ford"}, {"say": "English soldiers guard the far bank! Your soldiers attack enemies that come near on their own. To pick a target yourself, select your army and {order} an enemy soldier.", "task": "Defeat the English guards."}]},
-    {"hint": {"with": "military", "on": "#guards"}, "when": [{"destroyed": "guards"}], "do": [{"goal": "camp"}, {"marker": "camp"}, {"say": "The guards are down. Their camp lies just ahead. Buildings are never attacked on their own: select your army, then {order} an English building to attack it.", "task": "Attack the English camp."}]},
-    {"hint": {"with": "military", "on": "#camp"}, "when": [{"destroyed": "camp"}], "do": [{"unmark": "camp"}, {"done": "camp"}, {"marker": "village"}, {"say": "The camp is in ruins! Now march north-west to the Scottish village.", "task": "March to the Scottish village."}]},
-    {"hint": {"with": "military"}, "when": [{"inArea": "village", "what": "military"}], "do": [{"unmark": "village"}, {"done": "march"}, {"convert": "#village", "from": 2, "to": 0}, {"convert": "#vtc", "from": 2, "to": 0}, {"goal": "defend"}, {"spawn": "militia", "team": 1, "at": "raid", "n": 3, "tag": "raiders"}, {"attack": "#raiders", "team": 1, "target": "#vtc"}, {"say": "The village is yours! But English raiders are coming from the east. Gather your army and defend the Town Center.", "task": "Defend the village from the raiders."}]},
-    {"hint": {"with": "military", "on": "#raiders"}, "when": [{"destroyed": "raiders"}], "do": [{"done": "defend"}, {"say": "The raiders are beaten and the village is safe. Well fought!"}]},
+    {"do": [{"goal": "march"}, {"say": "1297 年，苏格兰。英军占领了这片土地，各氏族四散。你手下只有一名剑士。{Click}剑士选中他。", "task": "{Click}剑士选中他。"}]},
+    {"hint": {"select": "#hero"}, "when": [{"ui": "select", "what": "#hero"}], "do": [{"marker": "a"}, {"say": "选中的单位脚下会出现一个圆环。{Order}金旗圈内的地面，让剑士前往那里。", "task": "{Order}金旗圈内的地面。"}]},
+    {"hint": {"with": "#hero"}, "when": [{"inArea": "a", "what": "#hero"}], "do": [{"unmark": "a"}, {"marker": "b"}, {"say": "剑士已到达第一面旗帜。下一面旗帜在西边，超出了当前视野。{pan}，找到金旗并让剑士前往那里。", "task": "移动视野，找到下一面金旗并前往那里。"}]},
+    {"hint": {"with": "#hero"}, "when": [{"inArea": "b", "what": "#hero"}], "do": [{"unmark": "b"}, {"marker": "c"}, {"say": "黑色区域是尚未探索的土地。单位经过时会揭开迷雾，离开后该区域会变成灰色。你仍然能看到地形，但看不到那里现在有哪些部队。几名苏格兰人正在下一面金旗下等你。", "task": "前往下一面金旗。"}]},
+    {"hint": {"with": "#hero"}, "when": [{"inArea": "c", "what": "#hero"}], "do": [{"unmark": "c"}, {"convert": "#clan", "from": 2, "to": 0}, {"say": "氏族战士加入了你的队伍！{box}，就能一次选中整队人马。", "task": "选中整支部队。"}]},
+    {"hint": {"select": "military", "n": 4}, "when": [{"ui": "select", "what": "military", "n": 4}], "do": [{"marker": "ford"}, {"say": "全军已就绪。{Order}地面，所有选中的士兵就会一起前进。带他们向北前往浅滩，那是唯一能渡河的地方。", "task": "率军前往浅滩。"}]},
+    {"hint": {"with": "military"}, "when": [{"inArea": "ford", "what": "military", "n": 3}], "do": [{"unmark": "ford"}, {"say": "对岸有英军把守！你的士兵会自动攻击靠近的敌人。要集中攻击一个目标，先选中部队，再{order}一名敌兵。", "task": "击败英军守卫。"}]},
+    {"hint": {"with": "military", "on": "#guards"}, "when": [{"destroyed": "guards"}], "do": [{"goal": "camp"}, {"marker": "camp"}, {"say": "守军已被击败，前方就是英军营地。攻击建筑需要你下令。选中部队，再{order}一座英军建筑。", "task": "攻击英军营地。"}]},
+    {"hint": {"with": "military", "on": "#camp"}, "when": [{"destroyed": "camp"}], "do": [{"unmark": "camp"}, {"done": "camp"}, {"marker": "village"}, {"say": "敌军营地已被摧毁！向西北方的苏格兰村庄进军。", "task": "前往苏格兰村庄。"}]},
+    {"hint": {"with": "military"}, "when": [{"inArea": "village", "what": "military"}], "do": [{"unmark": "village"}, {"done": "march"}, {"convert": "#village", "from": 2, "to": 0}, {"convert": "#vtc", "from": 2, "to": 0}, {"goal": "defend"}, {"spawn": "militia", "team": 1, "at": "raid", "n": 3, "tag": "raiders"}, {"attack": "#raiders", "team": 1, "target": "#vtc"}, {"say": "村庄归你指挥了！英军袭击者正从东面逼近。集结部队，守住城镇中心。", "task": "守住村庄，击退袭击者。"}]},
+    {"hint": {"with": "military", "on": "#raiders"}, "when": [{"destroyed": "raiders"}], "do": [{"done": "defend"}, {"say": "你击退了英军，守住了村庄！"}]},
     {"when": [{"after": 4}], "do": [{"win": true}]}
   ]
 };

@@ -350,7 +350,7 @@ function pageSuite() {
     const b = createBuilding('BARRACKS', 14, 14, 0);
     b.complete = false; b.buildProgress = Math.floor(b.buildTime * 0.5); b.hp = Math.floor(b.maxHp * 0.5);
     selected = [b]; updateUI();
-    const hasCancel = () => [...document.querySelectorAll('#actions .btn-label')].some(l => l.textContent === 'Cancel Build');
+    const hasCancel = () => [...document.querySelectorAll('#actions .btn-label')].some(l => l.textContent === '取消建造');
     const hasTrain = () => !!document.querySelector('#actions .act-btn[data-tip-type="unit"]');
     assert(hasCancel(), 'in-progress foundation shows Cancel Build');
     assert(!hasTrain(), 'in-progress foundation shows no train actions');
@@ -363,8 +363,8 @@ function pageSuite() {
 
   T('hud: Garrison button — HIDDEN for TC/tower, shown for a ram; stays "Garrison" when armed (no Done), hidden when full', () => {
     stage();
-    const gbtn = () => [...document.querySelectorAll('#actions .act-btn')].find(b => { let l = b.querySelector('.btn-label'); return l && l.textContent === 'Garrison'; }) || null;
-    const label = () => { let b = [...document.querySelectorAll('#actions .btn-label')].find(l => l.textContent === 'Garrison' || l.textContent === 'Done'); return b ? b.textContent : null; };
+    const gbtn = () => [...document.querySelectorAll('#actions .act-btn')].find(b => { let l = b.querySelector('.btn-label'); return l && l.textContent === '驻扎'; }) || null;
+    const label = () => { let b = [...document.querySelectorAll('#actions .btn-label')].find(l => l.textContent === '驻扎' || l.textContent === '完成'); return b ? b.textContent : null; };
     // Deselect before each select so the strip rebuilds — stage() resets
     // nextId, so a bare select could reuse a prior test's id (selKey collision →
     // no rebuild); real play never reuses ids.
@@ -380,7 +380,7 @@ function pageSuite() {
     assert(!!gbtn(), 'empty ram shows the Garrison button');
     // Armed: NO "Done" state — the button stays "Garrison" and just highlights.
     window.settingGarrison = ram.id; updateUI();
-    assert(label() !== 'Done', 'armed ram must NOT flip to Done');
+    assert(label() !== '完成', 'armed ram must NOT flip to Done');
     assert(gbtn() && gbtn().classList.contains('stance-on'), 'armed ram highlights the Garrison button');
     // Fill it → no free seats → button hidden.
     window.settingGarrison = null;
@@ -1470,7 +1470,7 @@ function pageSuite() {
       })()`);
       assertEq(r.sel, 0, 'placing a building deselects (index model)');
       assertEq(r.shown, true, 'the Undo arrow must render once the foundation exists, with nothing selected');
-      assertEq(r.label, 'Undo', 'and it reads as Undo, not Back');
+      assertEq(r.label, '撤销', 'and it reads as Undo, not Back');
     });
 
     await tapT('walk into UNEXPLORED territory KEEPS selection (even over a fogged resource — no task committed)', async () => {
@@ -1501,7 +1501,7 @@ function pageSuite() {
       await page.evaluate(tapStage(`
         const sc=createUnit('scout',30,30,0); selected=[sc]; window.__pts=()=>({});`));
       const r = await page.evaluate(`(()=>{ updateUI();
-        const btn=[...document.querySelectorAll('#actions .act-btn')].find(b=>b.dataset.tipLabel==='Auto Scout');
+        const btn=[...document.querySelectorAll('#actions .act-btn')].find(b=>b.dataset.tipLabel==='自动侦察');
         if(!btn) return {found:false};
         btn.click();
         return {found:true, sel:selected.length, cmd:window.__cmds.find(c=>c.kind==='auto-scout')||null}; })()`);
@@ -1568,20 +1568,20 @@ function pageSuite() {
         const sc=createUnit('scout',30,30,0); selected=[sc];
         window.__pts=()=>({});`) + `;(()=>{
         // (one soldier: its stances sit on the bar; a group's live in the Formation popup)
-        const lit=()=>[...document.querySelectorAll('#actions .act-btn.stance-on, #form-popup .act-btn.stance-on')].map(b=>b.dataset.tipLabel).filter(l=>!/Formation$/.test(l));
+        const lit=()=>[...document.querySelectorAll('#actions .act-btn.stance-on, #form-popup .act-btn.stance-on')].map(b=>b.dataset.tipLabel).filter(l=>!/阵型$/.test(l));
         const has=(l)=>[...document.querySelectorAll('#actions .act-btn')].some(b=>b.dataset.tipLabel===l);
         const sc=selected[0];
-        updateUI(); const dflt=lit(); const guardShown=has('Guard');
+        updateUI(); const dflt=lit(); const guardShown=has('守卫');
         sc.stance='standground'; updateUI(); const st=lit();
         sc.guardX=20; sc.guardY=20; updateUI(); const gd=lit();   // guard hidden → folds to stance
         sc.order={kind:'scout'}; updateUI(); const au=lit();            // auto overrides everything
         return {dflt, st, gd, au, guardShown};
       })()`);
       assertEq(r.guardShown, false, 'Guard tile is hidden for soldiers');
-      assertEq(JSON.stringify(r.dflt), JSON.stringify(['Aggressive']), 'default lit = Aggressive only');
-      assertEq(JSON.stringify(r.st), JSON.stringify(['Stand Ground']), 'stance lit follows stance');
-      assertEq(JSON.stringify(r.gd), JSON.stringify(['Stand Ground']), 'a guarding soldier stays lit on its stance (guard hidden)');
-      assertEq(JSON.stringify(r.au), JSON.stringify(['Auto Scout']), 'auto-scout overrides everything in the highlight');
+      assertEq(JSON.stringify(r.dflt), JSON.stringify(['进攻']), 'default lit = Aggressive only');
+      assertEq(JSON.stringify(r.st), JSON.stringify(['坚守原地']), 'stance lit follows stance');
+      assertEq(JSON.stringify(r.gd), JSON.stringify(['坚守原地']), 'a guarding soldier stays lit on its stance (guard hidden)');
+      assertEq(JSON.stringify(r.au), JSON.stringify(['自动侦察']), 'auto-scout overrides everything in the highlight');
     });
 
     await tapT('posture row: rams show NO Guard tile (guard = soldiers only; garrison confusion)', async () => {
@@ -1590,7 +1590,7 @@ function pageSuite() {
         window.__pts=()=>({});`) + `;(()=>{
         const has=(l)=>[...document.querySelectorAll('#actions .act-btn')].some(b=>b.dataset.tipLabel===l);
         updateUI();
-        return {guardShown:has('Guard'), stanceShown:has('Aggressive')};
+        return {guardShown:has('守卫'), stanceShown:has('进攻')};
       })()`);
       assertEq(r.guardShown, false, 'Guard tile must be hidden for rams (a ram holds position by nature; the tile read as a second garrison button)');
       assertEq(r.stanceShown, false, 'rams get no stance tiles');
@@ -2012,7 +2012,7 @@ function pageSuite() {
         const clickable=!!(slots[0]&&slots[0].onclick);
         if(slots[0]) slots[0].click();
         const cancel=window.__cmds.find(c=>c.kind==='cancel-reseed');
-        const prepay=[...document.querySelectorAll('#actions .act-btn')].find(b=>b.dataset.tipLabel==='Prepay Farm Reseed');
+        const prepay=[...document.querySelectorAll('#actions .act-btn')].find(b=>b.dataset.tipLabel==='预付补种');
         return { count:slots.length, reseed, clickable, cancel: !!cancel, prepayFramed: prepay?prepay.classList.contains('framed'):'no-btn' };
       })()`);
       assertEq(r.count, 3, 'three reseed queue slots');

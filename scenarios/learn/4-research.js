@@ -6,10 +6,10 @@ SCENARIOS["learn-4"] =
   "numTeams": 2,
   "fog": true,
   "controllers": ["human", "human"],
-  "names": ["Scots", "English"],
+  "names": ["苏格兰人", "英格兰人"],
   "victory": "custom",
   "camera": {"x": 30, "y": 31},
-  "title": "Research and Technology",
+  "title": "研究科技",
   "resources": [
     {"food": 800, "wood": 200, "gold": 100, "stone": 0},
     {"food": 0, "wood": 0, "gold": 0, "stone": 0}
@@ -44,18 +44,18 @@ SCENARIOS["learn-4"] =
   ],
   "areas": {},
   "objectives": [
-    {"id": "feudal", "text": "Advance to the Feudal Age."},
-    {"id": "axe", "text": "Research Double-Bit Axe at the Lumber Camp."},
-    {"id": "forging", "text": "Research Forging at the Barracks."},
-    {"id": "archers", "text": "Train 2 Archers."}
+    {"id": "feudal", "text": "升级到封建时代。"},
+    {"id": "axe", "text": "在伐木场研究双刃斧。"},
+    {"id": "forging", "text": "在兵营研究锻造。"},
+    {"id": "archers", "text": "训练 2 名弓箭手。"}
   ],
   "triggers": [],
   "steps": [
-    {"do": [{"goal": "feudal"}, {"say": "Your people can learn. The Town Center leads them into a new Age, which opens new buildings, units and technologies. {Click} the Town Center and advance to the Feudal Age (500 food). It takes a while, so keep your villagers working.", "task": "Advance to the Feudal Age at the Town Center."}]},
-    {"hint": {"research": "age"}, "when": [{"age": 1}], "do": [{"done": "feudal"}, {"goal": "axe"}, {"say": "Welcome to the Feudal Age! Technologies are researched at the building they belong to. {Click} the Lumber Camp and research Double-Bit Axe: your villagers chop faster.", "task": "Research Double-Bit Axe at the Lumber Camp."}]},
-    {"hint": {"research": "double_bit_axe"}, "when": [{"tech": "double_bit_axe"}], "do": [{"done": "axe"}, {"goal": "forging"}, {"say": "Weapons and armor are improved at the Barracks. Research Forging there: +1 attack for your infantry and cavalry.", "task": "Research Forging at the Barracks."}]},
-    {"hint": {"research": "forging"}, "when": [{"tech": "forging"}], "do": [{"done": "forging"}, {"goal": "archers"}, {"say": "The Feudal Age also unlocks new soldiers: archers, spearmen and scouts. Train two Archers at the Barracks. They shoot from range and beat spearmen; scouts beat archers.", "task": "Train two Archers at the Barracks."}]},
-    {"hint": {"train": "archer"}, "when": [{"own": "archer", "n": 2}], "do": [{"done": "archers"}, {"say": "You have mastered the basics. Now take on a real opponent: start a game from the main menu!"}]},
+    {"do": [{"goal": "feudal"}, {"say": "升级时代可以解锁新的建筑、单位和科技。{Click}城镇中心，花 500 食物升级到封建时代。升级需要时间，其间可以让村民继续工作。", "task": "在城镇中心升级到封建时代。"}]},
+    {"hint": {"research": "age"}, "when": [{"age": 1}], "do": [{"done": "feudal"}, {"goal": "axe"}, {"say": "欢迎来到封建时代！不同的科技需要在相应的建筑中研究。{Click}伐木场，研究双刃斧，提高村民的伐木速度。", "task": "在伐木场研究双刃斧。"}]},
+    {"hint": {"research": "double_bit_axe"}, "when": [{"tech": "double_bit_axe"}], "do": [{"done": "axe"}, {"goal": "forging"}, {"say": "你可以在兵营改良武器和护甲。在那里研究锻造，让步兵和骑兵的攻击力提高 1 点。", "task": "在兵营研究锻造。"}]},
+    {"hint": {"research": "forging"}, "when": [{"tech": "forging"}], "do": [{"done": "forging"}, {"goal": "archers"}, {"say": "封建时代还解锁了弓箭手、长矛兵和侦察骑兵。在兵营训练两名弓箭手。弓箭手能从远处攻击，擅长对付长矛兵，但要小心敌方的侦察骑兵。", "task": "在兵营训练 2 名弓箭手。"}]},
+    {"hint": {"train": "archer"}, "when": [{"own": "archer", "n": 2}], "do": [{"done": "archers"}, {"say": "你已经掌握了基础操作。现在回到主菜单，开始一局游戏，与对手一较高下吧！"}]},
     {"when": [{"after": 4}], "do": [{"win": true}]}
   ]
 };

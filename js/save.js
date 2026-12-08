@@ -152,7 +152,7 @@ function saveGameToFile(){
   // dead end — the save surfaces are hidden on guests, and this guard
   // backstops any path that still calls it.
   if (typeof netRole !== 'undefined' && netRole === 'guest') {
-    if (window.showMsg) showMsg('Only the host can save a multiplayer match');
+    if (window.showMsg) showMsg('仅房主可以保存多人对局');
     return;
   }
   try {
@@ -169,10 +169,10 @@ function saveGameToFile(){
     // Deferred, not immediate: revoking synchronously can race the browser
     // actually starting the download in some cases.
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    if (window.showMsg) showMsg(data.wasMultiplayerGame ? 'Multiplayer game saved' : 'Game saved');
+    if (window.showMsg) showMsg(data.wasMultiplayerGame ? '多人对局已保存' : '游戏已保存');
   } catch (err) {
     console.error('Save failed:', err);
-    if (window.showMsg) showMsg('Save failed');
+    if (window.showMsg) showMsg('保存失败');
   }
 }
 
@@ -211,19 +211,19 @@ function loadGameFromFile(file){
       data = JSON.parse(reader.result);
     } catch (err) {
       console.error('Save file is not valid JSON:', err);
-      if (window.showMsg) showMsg('Load failed: not a valid save file');
+      if (window.showMsg) showMsg('读取失败，请选择有效的存档文件');
       return;
     }
     let kind = loadGame(data);
-    if (kind === 'scenario' && window.showMsg) showMsg('Scenario loaded');
+    if (kind === 'scenario' && window.showMsg) showMsg('场景已载入');
   };
-  reader.onerror = () => { if (window.showMsg) showMsg('Load failed: could not read file'); };
+  reader.onerror = () => { if (window.showMsg) showMsg('无法读取存档文件'); };
   reader.readAsText(file);
 }
 
 function applySavedGame(data, opts){
   if (!data || typeof data !== 'object' || !Array.isArray(data.entities) || !data.map || !Array.isArray(data.map.t)) {
-    if (window.showMsg) showMsg('Load failed: not a recognized save file');
+    if (window.showMsg) showMsg('无法识别此存档的格式');
     return;
   }
   // serializeGame stamps the version — actually check it (the net layer's
@@ -232,13 +232,13 @@ function applySavedGame(data, opts){
   // shape + parity sim semantics) deliberately drops older versions — no
   // back-compat shims, per convention.
   if (data.version !== 13) {
-    if (window.showMsg) showMsg('Load failed: unsupported save version (' + data.version + ') — this build reads v13 saves only');
+    if (window.showMsg) showMsg('此存档的版本为 ' + data.version + '，当前游戏仅支持 v13 存档');
     return;
   }
   // Same-timebase gate: every stored tick-stamp (cooldowns, retry timers,
   // age clocks, AI windows) is denominated in the writing build's TPS.
   if (data.tps !== TPS) {
-    if (window.showMsg) showMsg('Load failed: save was made at ' + data.tps + ' ticks/game-second, this build runs ' + TPS);
+    if (window.showMsg) showMsg('存档每游戏秒模拟 ' + data.tps + ' 步，当前版本为 ' + TPS + ' 步，无法载入');
     return;
   }
   try {
@@ -468,7 +468,7 @@ function applySavedGame(data, opts){
         localMenuOpen = false;
         recomputeGamePaused();
       }
-      if (window.showMsg) showMsg('Game loaded — resuming match');
+      if (window.showMsg) showMsg('存档已载入，继续对局');
     } else if (data.wasMultiplayerGame && typeof onHostClicked === 'function') {
       // Skip the manual "now open the menu and click Host yourself" step —
       // the file is already tagged as having come from a multiplayer
@@ -498,10 +498,10 @@ function applySavedGame(data, opts){
       let menu = byId('tutorial');
       if (menu) menu.style.display = 'none';
       if (window.enterDefaultView) window.enterDefaultView(); // the player's 2D/3D choice (js/pov3d.js)
-      if (window.showMsg) showMsg('Game loaded');
+      if (window.showMsg) showMsg('存档已载入');
     }
   } catch (err) {
     console.error('Load failed:', err);
-    if (window.showMsg) showMsg('Load failed: save file looked valid but couldn\'t be applied');
+    if (window.showMsg) showMsg('已识别存档格式，但无法恢复游戏');
   }
 }

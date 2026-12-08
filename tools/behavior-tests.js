@@ -1661,7 +1661,7 @@ async function withPage(browser, port, entry, fn){
       const tasked = vils1.filter(v => v.task === 'farm').length;
       T.ok('one farm: exactly ' + FARM_MAX_FARMERS + ' tasked (' + tasked + ')', tasked === FARM_MAX_FARMERS);
       T.ok('the extra villager walks there untasked', vils1.some(v => !v.task && v.path.length > 0));
-      T.ok('player told the farm is full (' + msgs.join(' / ') + ')', msgs.some(m => /farmers per farm/.test(m)));
+      T.ok('player told the farm is full (' + msgs.join(' / ') + ')', msgs.some(m => m.includes('每块农田最多容纳 ' + FARM_MAX_FARMERS + ' 名村民')));
       T.ok('selection kept', selected.length === 3);
       for (let i = 0; i < T30(900); i++) update();
       T.ok('never more than ' + FARM_MAX_FARMERS + ' on the farm', vils1.filter(v => v.task === 'farm' || v.prevTask === 'farm').length <= FARM_MAX_FARMERS);

@@ -6,10 +6,10 @@ SCENARIOS["learn-2"] =
   "numTeams": 2,
   "fog": true,
   "controllers": ["human", "human"],
-  "names": ["Scots", "English"],
+  "names": ["苏格兰人", "英格兰人"],
   "victory": "custom",
   "camera": {"x": 30, "y": 31},
-  "title": "Feeding the Army",
+  "title": "军队的补给",
   "resources": [
     {"food": 0, "wood": 125, "gold": 0, "stone": 0},
     {"food": 0, "wood": 0, "gold": 0, "stone": 0}
@@ -42,23 +42,23 @@ SCENARIOS["learn-2"] =
     "berries": {"x": 34, "y": 23, "w": 5, "h": 3}
   },
   "objectives": [
-    {"id": "food", "text": "Gather 100 food from the sheep."},
-    {"id": "vils", "text": "Train 2 more villagers at the Town Center."},
-    {"id": "house", "text": "Build a House."},
-    {"id": "wood", "text": "Build a Lumber Camp by the forest and gather 100 wood."},
-    {"id": "gold", "text": "Build a Mining Camp by the gold mine and gather 50 gold."},
-    {"id": "mill", "text": "Build a Mill beside the berry bushes."}
+    {"id": "food", "text": "从绵羊身上收集 100 食物。"},
+    {"id": "vils", "text": "在城镇中心再训练 2 名村民。"},
+    {"id": "house", "text": "建造一座住房。"},
+    {"id": "wood", "text": "在森林旁建造伐木场，采集 100 木材。"},
+    {"id": "gold", "text": "在金矿旁建造采矿场，采集 50 黄金。"},
+    {"id": "mill", "text": "在浆果丛旁建造磨坊。"}
   ],
   "triggers": [],
   "steps": [
-    {"do": [{"say": "An army marches on its stomach, and on wood and gold too. Villagers gather every resource and put up every building. {Click} one of your villagers.", "task": "{Click} one of your villagers."}]},
-    {"hint": {"select": "villager"}, "when": [{"ui": "select", "what": "villager"}], "do": [{"goal": "food"}, {"marker": "sheep"}, {"say": "Sheep are walking food. With villagers selected, {order} a sheep: they butcher it and carry the meat to the Town Center. Select all your villagers ({box}) and send them to the sheep.", "task": "Send your villagers to the sheep."}]},
-    {"hint": {"with": "villager", "on": "sheep"}, "when": [{"res": {"food": 100}}], "do": [{"unmark": "sheep"}, {"done": "food"}, {"goal": "vils"}, {"say": "Food trains more villagers. {Click} your Town Center, then the villager button. Each one costs 50 food. Train two.", "task": "Train two villagers at the Town Center."}]},
-    {"hint": {"train": "villager"}, "when": [{"own": "villager", "n": 6}], "do": [{"done": "vils"}, {"goal": "house"}, {"say": "Every person needs a home. Your Town Center houses 10 people, and each House adds 5. Select a villager, open the economic build menu, pick the House and {order} open ground to place it.", "task": "Build a House."}]},
-    {"hint": {"build": "HOUSE"}, "when": [{"own": "HOUSE"}], "do": [{"done": "house"}, {"goal": "wood"}, {"marker": "forest"}, {"say": "Wood comes from trees. Villagers carry it to the nearest drop site, so build a Lumber Camp right beside the forest, then {order} the trees to set villagers chopping.", "task": "Build a Lumber Camp by the forest, then chop wood."}]},
-    {"hint": [{"build": "LCAMP"}, {"with": "villager"}], "when": [{"own": "LCAMP"}, {"res": {"wood": 100}}], "do": [{"unmark": "forest"}, {"done": "wood"}, {"goal": "gold"}, {"marker": "gold"}, {"say": "Soldiers and the later Ages need gold. Build a Mining Camp next to the gold mine in the south-east and set a villager or two mining.", "task": "Build a Mining Camp by the gold, then mine it."}]},
-    {"hint": [{"build": "MCAMP"}, {"with": "villager"}], "when": [{"own": "MCAMP"}, {"res": {"gold": 50}}], "do": [{"unmark": "gold"}, {"done": "gold"}, {"goal": "mill"}, {"marker": "berries"}, {"say": "Sheep run out fast. Berry bushes are food you forage, and a Mill is their drop site. Build a Mill (100 wood) beside the berries. Later, Farms built near the Mill feed you for good.", "task": "Build a Mill beside the berries."}]},
-    {"hint": {"build": "MILL"}, "when": [{"own": "MILL"}], "do": [{"unmark": "berries"}, {"done": "mill"}, {"say": "Your village is fed and working. The army will not go hungry!"}]},
+    {"do": [{"say": "一支军队既要有粮食，也少不了木材和黄金。采集资源、建造建筑都要靠村民。{Click}一名村民。", "task": "{Click}一名村民。"}]},
+    {"hint": {"select": "villager"}, "when": [{"ui": "select", "what": "villager"}], "do": [{"goal": "food"}, {"marker": "sheep"}, {"say": "绵羊能提供食物。选中村民后{order}一只绵羊，村民就会宰羊取肉，把肉送回城镇中心。{box}，选中所有村民，再派他们去处理绵羊。", "task": "派村民去收集羊肉。"}]},
+    {"hint": {"with": "villager", "on": "sheep"}, "when": [{"res": {"food": 100}}], "do": [{"unmark": "sheep"}, {"done": "food"}, {"goal": "vils"}, {"say": "有了食物就能训练更多村民。{Click}城镇中心，再{click}村民按钮。每名村民消耗 50 食物，先训练两名。", "task": "在城镇中心训练 2 名村民。"}]},
+    {"hint": {"train": "villager"}, "when": [{"own": "villager", "n": 6}], "do": [{"done": "vils"}, {"goal": "house"}, {"say": "城镇中心可容纳 10 人，每座住房能让人口上限增加 5。选中一名村民，打开经济建筑菜单，选择住房，再{order}空地确定位置。", "task": "建造一座住房。"}]},
+    {"hint": {"build": "HOUSE"}, "when": [{"own": "HOUSE"}], "do": [{"done": "house"}, {"goal": "wood"}, {"marker": "forest"}, {"say": "树木可以提供木材。村民会把木材送到最近的收集点，所以最好把伐木场建在森林边上。选中村民，再{order}树木让他们开始伐木。", "task": "在森林旁建造伐木场，然后开始伐木。"}]},
+    {"hint": [{"build": "LCAMP"}, {"with": "villager"}], "when": [{"own": "LCAMP"}, {"res": {"wood": 100}}], "do": [{"unmark": "forest"}, {"done": "wood"}, {"goal": "gold"}, {"marker": "gold"}, {"say": "训练士兵和升级时代都需要黄金。在东南方的金矿旁建造采矿场，派一两名村民去采金。", "task": "在金矿旁建造采矿场，然后开始采金。"}]},
+    {"hint": [{"build": "MCAMP"}, {"with": "villager"}], "when": [{"own": "MCAMP"}, {"res": {"gold": 50}}], "do": [{"unmark": "gold"}, {"done": "gold"}, {"goal": "mill"}, {"marker": "berries"}, {"say": "羊肉很快就会吃完。村民也能采集浆果，把它们送到磨坊。在浆果丛旁花 100 木材建造一座磨坊。稍后还能在磨坊旁开垦农田，持续获取食物。", "task": "在浆果丛旁建造磨坊。"}]},
+    {"hint": {"build": "MILL"}, "when": [{"own": "MILL"}], "do": [{"unmark": "berries"}, {"done": "mill"}, {"say": "村庄已经有了稳定的粮食供应，你的军队不用再挨饿了！"}]},
     {"when": [{"after": 4}], "do": [{"win": true}]}
   ]
 };

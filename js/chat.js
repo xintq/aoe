@@ -34,8 +34,7 @@ function chatSeatColor(team){
 }
 function chatSeatName(team){
   if (window.__mpSession.inLobby && typeof lobbyState !== 'undefined' && lobbyState && lobbyState.seats[team]) {
-    let s = lobbyState.seats[team];
-    return (s.name && s.name.trim()) ? s.name.trim() : (s.type === 'ai' ? 'Computer' : ('Player ' + (team + 1)));
+    return lobbySeatLabel(lobbyState.seats[team], team);
   }
   return seatName(team);
 }
@@ -55,7 +54,7 @@ function addChatLine(team, text){
   let name = document.createElement('span');
   name.style.color = chatSeatColor(team);
   name.style.fontWeight = 'bold';
-  name.textContent = chatSeatName(team) + ': ';
+  name.textContent = chatSeatName(team) + '：';
   let body = document.createElement('span');
   body.textContent = String(text).slice(0, CHAT_MAX_LEN);
   line.appendChild(name);
@@ -115,6 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Stop game hotkeys from also seeing these; the guard in js/input.js
     // already skips INPUT targets, but Esc there isn't guarded by target.
     e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') {
       sendChatMessage(input.value);
       closeChatInput();

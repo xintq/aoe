@@ -229,7 +229,7 @@ let netBytesReceived = 0;
     const tps = gameStarted && !gamePaused ? Math.max(0, Math.round((t - lastTick) / dt)) : 0;
     lastTick = t;
     lastSent = netBytesSent; lastRecv = netBytesReceived; lastT = now;
-    const simTxt = ls ? (tps + 'tps d' + INPUT_DELAY_TICKS) : (tps + 'tps');
+    const simTxt = tps + ' 步/秒' + (ls ? ' 延迟 ' + INPUT_DELAY_TICKS + ' 步' : '');
     if (roomFor) {
       const totalMB = ((netBytesSent + netBytesReceived) / (1024 * 1024)).toFixed(2);
       el.textContent = '↑ ' + fmtRate(up) + '  ↓ ' + fmtRate(down) + '  Σ ' + totalMB + ' MB  ·  ' + simTxt;
@@ -421,7 +421,7 @@ function wireGuestConnection(conn){
   });
   conn.on('error', (err) => {
     console.error('PeerJS connection error:', err);
-    if (window.showMsg) showMsg('Connection error — see console');
+    if (window.showMsg) showMsg('连接出错，详细信息见浏览器控制台');
   });
 }
 

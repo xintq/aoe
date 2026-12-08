@@ -256,7 +256,7 @@ onNetMessage((msg, src) => {
       window.targetCamX = camX; window.targetCamY = camY;
       window.__mpSession.cameraCentered = true;
     }
-    if (typeof showMpStatus === 'function') showMpStatus('Connected! Lockstep match started.');
+    if (typeof showMpStatus === 'function') showMpStatus('连接成功，联机对局已开始。');
     let menu = byId('tutorial');
     if (menu) menu.style.display = 'none';
     if (typeof restoreMenuForMatch === 'function') restoreMenuForMatch();
@@ -325,7 +325,7 @@ onNetMessage((msg, src) => {
     if (menu) menu.style.display = 'none';
     if (typeof restoreMenuForMatch === 'function') restoreMenuForMatch();
     if (window.enterDefaultView) window.enterDefaultView(); // the 3D world view by default (js/pov3d.js)
-    if (typeof showMpStatus === 'function') showMpStatus('Reconnected! Match resumed.');
+    if (typeof showMpStatus === 'function') showMpStatus('已重新连接，继续对局。');
     // A fresh page steers nothing: release a unit our team left possessed
     // (character mode, js/pov3d.js), or the AI would ignore it for good.
     // (not on a shared town: the unit may be the other player's)
@@ -407,7 +407,7 @@ function lockstepCheckPeerChecksum(t, h){
   for (let i = DET.history.length - 1; i >= 0; i--) {
     let rec = DET.history[i];
     if (rec.tick === t) {
-      if (rec.sum !== h) lockstepFatal('checksum mismatch at tick ' + t);
+      if (rec.sum !== h) lockstepFatal('第 ' + t + ' 步的校验值不一致');
       return;
     }
     if (rec.tick < t) return;
@@ -500,7 +500,7 @@ function lockstepRollback(execTick){
     if (lockstepSnapshots[i].t <= execTick - 1) { snap = lockstepSnapshots[i]; break; }
   }
   if (!snap) {
-    lockstepFatal('command for tick ' + execTick + ' older than the rollback window (at ' + tick + ')');
+    lockstepFatal('第 ' + execTick + ' 步的指令已超出回滚范围，当前位于第 ' + tick + ' 步');
     return;
   }
   let target = tick;
@@ -629,7 +629,7 @@ function lockstepApplyResync(state){
   window.__lockstepDesync = undefined;
   gamePaused = false;
   if (typeof recomputeGamePaused === 'function') recomputeGamePaused();
-  if (typeof showMsg === 'function') showMsg('Connection re-synchronized');
+  if (typeof showMsg === 'function') showMsg('对局已重新同步');
 }
 
 // Mid-match (re)join (the guest's page may be brand new): hand it the full
@@ -672,12 +672,12 @@ function lockstepFatal(why){
   if (lockstepResyncCount < LOCKSTEP_MAX_RESYNCS && (lastResyncAt === 0 || nowMs - lastResyncAt > 10000)) {
     lockstepResyncCount++;
     lastResyncAt = nowMs;
-    if (typeof showMsg === 'function') showMsg('Connection hiccup — re-synchronizing…');
+    if (typeof showMsg === 'function') showMsg('连接不稳定，正在重新同步……');
     if (netRole === 'host') lockstepStartResync();
     else sendToHost({ type: 'lockstep-resync-request' });
     return;
   }
   window.__lockstepDesync = why; // tests assert this stays undefined
-  if (typeof showMsg === 'function') showMsg('Desync detected — match halted (' + why + ')');
+  if (typeof showMsg === 'function') showMsg('对局因同步异常而中止（' + why + '）');
   gamePaused = true;
 }

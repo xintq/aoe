@@ -45,10 +45,10 @@ onNetMessage((msg) => {
         lockstepResetState();
         DET.enabled = true;
         lockstepResumeGuest();
-        showMsg('Match recovered! Battle on');
+        showMsg('对局已恢复，继续战斗！');
       } catch (err) {
         console.error('Failed to apply recovered state:', err);
-        showMpStatus('Could not recover the match state — see console.');
+        showMpStatus('无法恢复对局，详细信息见浏览器控制台。');
         return;
       }
     } else {

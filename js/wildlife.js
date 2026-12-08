@@ -168,7 +168,7 @@ function dragonOffering(e){
     if(s.utype!=='sheep'||s.offerTo!==e.id||s.hp<=0||s.offered||!isPlayerTeam(s.team)||dist(e,s)>DRAGON_FEED_R)continue;
     if(tick>=(e.tameReadyAt||0))return s;
     if(!window.__resim&&s.team===myTeam&&(((tick-e.id)%T30(150))+T30(150))%T30(150)<5&&typeof showMsg==='function')   // (once in T30(150): checked only every 5th tick)
-      showMsg('The dragon is resting: it will take an offering in '+Math.ceil((e.tameReadyAt-tick)/TPS/GAME_SPEED)+'s');
+      showMsg('巨龙正在休息，'+Math.ceil((e.tameReadyAt-tick)/TPS/GAME_SPEED)+' 秒后才会接受献礼');
     return null; }
   return null;
 }
@@ -182,7 +182,7 @@ function dragonTakeOffering(e,s){
   s.offered=true; s.target=null; clearUnitPath(s);
   if(window.playSound)window.playSound('dragon',e.x,e.y);
   if(!window.__resim){
-    if(typeof showMsg==='function')showMsg(e.team===myTeam?'The dragon takes your offering: it is yours to fly!':teamName(e.team)+' rides the dragon!');
+    if(typeof showMsg==='function')showMsg(e.team===myTeam?'巨龙接受了你的献礼，现在可以驾驭它飞行！':teamName(e.team)+'骑上了巨龙！');
     // (in the rider's hand at once: nothing else, or only the sheep, was selected)
     if(e.team===myTeam&&selected.every(u=>u.id===s.id)){ selected=[e]; if(typeof updateUI==='function')updateUI(); }
   }
@@ -205,7 +205,7 @@ function dragonEat(e){
 }
 // Its ride over (time up, or brought down): gaia's again, and home to its lair.
 function dragonEndRide(e){
-  if(!window.__resim&&typeof showMsg==='function'&&e.rideLeft!==undefined)showMsg('The dragon returns to its lair');
+  if(!window.__resim&&typeof showMsg==='function'&&e.rideLeft!==undefined)showMsg('巨龙返回了巢穴');
   e.possessed=false;   // (character mode lets go of it)
   // (brought down mid-meal: the meal is off, and the sheep is free again — else it stood frozen, offered, for good)
   if(e.eatLeft!==undefined){ let s=entitiesById.get(e.eatId); if(s){ s.offered=false; s.offerTo=undefined; } e.eatLeft=undefined; e.eatId=undefined; }
@@ -257,7 +257,7 @@ function updateDragonAloft(e){
   if(e.eatLeft!==undefined){ dragonEat(e); return; }
   let was=e.rideLeft, warn=10*TPS*GAME_SPEED; e.rideLeft--;
   if(e.rideLeft<=0){ dragonEndRide(e); return; }
-  if(!window.__resim&&e.team===myTeam&&typeof showMsg==='function'&&was>warn&&e.rideLeft<=warn)showMsg('The dragon is yours for 10 more seconds');
+  if(!window.__resim&&e.team===myTeam&&typeof showMsg==='function'&&was>warn&&e.rideLeft<=warn)showMsg('还能驾驭巨龙 10 秒');
   // Its orders come straight from the player's command (execUnitCommand: flyTarget, or flyX / flyY). Whatever the unit
   // machinery hands it meanwhile is dropped — a target (hit by a tower, it would turn on the tower) — or, a ground move
   // (Eye View steering), taken as where to fly.
