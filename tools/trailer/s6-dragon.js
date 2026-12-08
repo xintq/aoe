@@ -45,7 +45,7 @@ const L=require('./lib'), path=require('path');
   // ---- pull out over the burning town; the end card (4 s) ----
   for(let i=0;i<L.FPS*4;i++){ const t=i/L.FPS, e=L.ease(t/2.6);
     await p.evaluate(({t,e})=>{ const c=window.__cf; __pov3dCam.set({yaw:c.yaw+t*0.04, pitch:0.55+e*0.3, dist:22+e*28});
-      const a=L_ease((t-1.6)/0.7); window.__card=a>0?{black:a*0.8, title:true, text:'AGE OF EPOCHS', sub:'Free in your browser · phone, tablet, desktop', url:'ageofepochs.com', a:L_ease((t-1.9)/0.6)}:null; }, {t,e});
+      const a=L_ease((t-1.6)/0.7); window.__card=a>0?{black:a*0.8, title:true, text:'AGE OF EPOCHS', sub:'Free in your browser · phone, tablet, desktop', a:L_ease((t-1.9)/0.6)}:null; }, {t,e});
     await shoot(); }
   await b.close(); srv.close();
   L.encode(path.join(L.OUT,'frames-dragon'), path.join(L.OUT,'s6-dragon.mp4')); console.log('ok');

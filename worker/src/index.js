@@ -1,21 +1,18 @@
 // Mints short-lived Cloudflare TURN credentials for the game's WebRTC link.
 // Only the game's own pages may ask, so strangers can't relay on our bill.
-const SITE = 'https://ageofepochs.com';
-const allowed = origin =>
-  origin === SITE || origin === 'https://www.ageofepochs.com' || origin === 'https://beta.ageofepochs.com' ||
-  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
+    const allowed = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
+      (origin !== '' && (env.ALLOWED_ORIGINS || '').split(',').some(site => site.trim() === origin));
     const cors = {
-      'Access-Control-Allow-Origin': allowed(origin) ? origin : SITE,
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
       'Vary': 'Origin',
       'Cache-Control': 'no-store', // each caller gets its own credentials
     };
+    if (allowed) cors['Access-Control-Allow-Origin'] = origin;
     if (request.method === 'OPTIONS') return new Response(null, { headers: cors });
-    if (!allowed(origin)) return new Response('forbidden', { status: 403, headers: cors });
+    if (!allowed) return new Response('forbidden', { status: 403, headers: cors });
     if (!env.TURN_KEY_SECRET) return Response.json({ error: 'TURN_KEY_SECRET is not configured' }, { status: 500, headers: cors });
 
     try {

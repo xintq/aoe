@@ -14,8 +14,6 @@ uv run --isolated python -m http.server 8765 --bind 127.0.0.1
 
 用浏览器打开 [简体中文版](http://127.0.0.1:8765/)。初次游玩可以从主菜单进入“新手教程”，通过四节课程学习行军、采集、训练和研究科技。也可以直接打开[经典界面](http://127.0.0.1:8765/classic.html)或[场景编辑器](http://127.0.0.1:8765/editor.html)。
 
-原版在线游戏由上游项目提供。[Age of Epochs 官网](https://ageofepochs.com)
-
 ## 致谢
 
 感谢参与测试并提供反馈的 Jeremy Ilagan、Orr Ashenberg、Jordan Hoff 和 Qing Feng。
