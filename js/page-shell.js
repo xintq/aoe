@@ -150,15 +150,11 @@ const DISCLAIMER_HTML = `本作是玩家自制的免费开源游戏，与微软�
 // dispatch in js/input.js).
 const DESKTOP_HELP_ROWS = variant === 'classic'
   ? `<div class="help-kv"><span class="help-k">鼠标左键</span><span class="help-v">选择单位</span></div>
-     <div class="help-kv"><span class="help-k">鼠标右键</span><span class="help-v">指挥所选单位</span></div>
-     <div class="help-kv"><span class="help-k">滚轮</span><span class="help-v">缩放</span></div>
-     <div class="help-kv"><span class="help-k">方向键</span><span class="help-v">移动视角</span></div>`
+     <div class="help-kv"><span class="help-k">鼠标右键</span><span class="help-v">指挥所选单位</span></div>`
   : `<div class="help-kv"><span class="help-k">单击</span><span class="help-v">选择单位或向所选单位下令</span></div>
      <div class="help-kv"><span class="help-k">Shift + 单击</span><span class="help-v">将单位加入或移出选区</span></div>
      <div class="help-kv"><span class="help-k">拖动</span><span class="help-v">框选单位</span></div>
-     <div class="help-kv"><span class="help-k">鼠标右键</span><span class="help-v">向所选单位下令</span></div>
-     <div class="help-kv"><span class="help-k">滚轮</span><span class="help-v">缩放</span></div>
-     <div class="help-kv"><span class="help-k">方向键或双指滑动</span><span class="help-v">移动视角</span></div>`;
+     <div class="help-kv"><span class="help-k">鼠标右键</span><span class="help-v">向所选单位下令</span></div>`;
 
 document.body.insertAdjacentHTML('afterbegin', `
 <canvas id="game"></canvas>
@@ -279,6 +275,27 @@ document.body.insertAdjacentHTML('afterbegin', `
     <h2>玩法指南</h2>
 
     <div class="help-section">
+      <h4>操作方式</h4>
+      <div class="help-controls">
+        <div class="help-controls-col">
+          <div class="help-controls-title">键盘、鼠标与触控板</div>
+          ${DESKTOP_HELP_ROWS}
+          <div class="help-kv"><span class="help-k">方向键 / 中键拖动</span><span class="help-v">平移地图</span></div>
+          <div class="help-kv"><span class="help-k">点击小地图</span><span class="help-v">跳到该位置</span></div>
+          <div class="help-kv"><span class="help-k">鼠标滚轮 / 双指捏合</span><span class="help-v">缩放地图</span></div>
+          <div class="help-kv"><span class="help-k">触控板双指滑动</span><span class="help-v">平移地图。如果滑动时地图缩放，可在“设置 → 地图滚动”中选择“平移”。</span></div>
+        </div>
+        <div class="help-controls-col">
+          <div class="help-controls-title">触屏</div>
+          <div class="help-kv"><span class="help-k">轻点单位</span><span class="help-v">选择单位</span></div>
+          <div class="help-kv"><span class="help-k">轻点地图</span><span class="help-v">指挥所选单位移动、采集或攻击</span></div>
+          <div class="help-kv"><span class="help-k">拖动</span><span class="help-v">移动视角</span></div>
+          <div class="help-kv"><span class="help-k">双指捏合</span><span class="help-v">缩放</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="help-section">
       <h4>胜利条件</h4>
       <p>保护你的<b>城镇中心</b> ${hi('TC-dark')} 和村民。城镇中心可训练村民、接收资源和升级时代。即使城镇中心被摧毁，只要还有村民，就能重建。一名玩家失去全部城镇中心和村民后即被击败。击败敌方所有玩家，你的阵营就能获胜。</p>
     </div>
@@ -336,23 +353,6 @@ document.body.insertAdjacentHTML('afterbegin', `
     <div class="help-section">
       <h4>视角与托管</h4>
       <p><b>角色模式：</b>选中单位后点眼睛按钮，即可从它身后以 3D 视角跟随并亲自操控。开启<b>设置 → 城镇托管</b>，可把经济、建造和军队交给 AI 管理。<b>设置 → 视角</b>可随时切换 2D 地图和 3D 世界。</p>
-    </div>
-
-    <div class="help-section">
-      <h4>操作方式</h4>
-      <div class="help-controls">
-        <div class="help-controls-col">
-          <div class="help-controls-title">键鼠</div>
-          ${DESKTOP_HELP_ROWS}
-        </div>
-        <div class="help-controls-col">
-          <div class="help-controls-title">触屏</div>
-          <div class="help-kv"><span class="help-k">轻点单位</span><span class="help-v">选择单位</span></div>
-          <div class="help-kv"><span class="help-k">轻点地图</span><span class="help-v">指挥所选单位移动、采集或攻击</span></div>
-          <div class="help-kv"><span class="help-k">拖动</span><span class="help-v">移动视角</span></div>
-          <div class="help-kv"><span class="help-k">双指捏合</span><span class="help-v">缩放</span></div>
-        </div>
-      </div>
     </div>
 
     <div class="help-section">
@@ -455,6 +455,16 @@ document.body.insertAdjacentHTML('afterbegin', `
         <div class="setup-col" id="townai-col" title="操控角色时，让 AI 管理城镇的经济、建筑和军队">
           <h3>城镇托管</h3>
           <div class="opt-pills"><label class="opt-pill"><input type="radio" name="townai" value="on" onchange="setTownAI(true)"><span>开</span></label><label class="opt-pill"><input type="radio" name="townai" value="off" checked onchange="setTownAI(false)"><span>关</span></label></div>
+        </div>
+      </div>
+      <div class="setup-row">
+        <div class="setup-col setup-col-wide">
+          <h3 id="map-wheel-label">地图滚动</h3>
+          <div class="opt-pills" role="radiogroup" aria-labelledby="map-wheel-label">
+            <label class="opt-pill"><input type="radio" name="mapwheel" value="auto" checked><span>自动识别</span></label>
+            <label class="opt-pill"><input id="map-wheel-pan" type="radio" name="mapwheel" value="pan"><span title="滚动平移地图，双指捏合或 Ctrl 加滚轮可缩放">平移</span></label>
+            <label class="opt-pill"><input id="map-wheel-zoom" type="radio" name="mapwheel" value="zoom"><span title="滚动缩放地图，方向键或中键拖动可平移">缩放</span></label>
+          </div>
         </div>
       </div>
     </div>

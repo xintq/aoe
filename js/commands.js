@@ -76,6 +76,20 @@ function clearCommandQueue(){
   localCmdSeq = 0;
 }
 
+// Past entries are rollback history. Only unexecuted orders belong in a save or a rejoin snapshot.
+function pendingCommands(){
+  return Array.from(commandQueue).filter(([execTick]) => execTick > tick);
+}
+function restorePendingCommands(pending){
+  for (const [execTick, entries] of pending || []) {
+    if (execTick <= tick) continue;
+    for (const { seat, seq, cmd } of entries) {
+      scheduleCommand(execTick, seat, seq, cmd);
+      if (seat === mySeat) localCmdSeq = Math.max(localCmdSeq, seq);
+    }
+  }
+}
+
 // Run fn with `selected`/`myTeam` swapped to the command's own units/team.
 // The mutation code below (and the shared helpers it calls: canAfford,
 // spendCost, resourceStore, canPlace...) reads those globals for every
@@ -1046,7 +1060,7 @@ function resolveBuildingPlacement(btype, tx, ty, team){
   let b = BLDGS[btype];
   let ox = tx, oy = ty, gw = b ? b.w : 1, gh = b ? b.h : 1;
   if (isGateBtype(btype)) {
-    ({ ox, oy, gw, gh } = gateFootprint(tx, ty, (x, y) => gateBaseAt(x, y, btype, team)));
+    ({ ox, oy, gw, gh } = gateFootprint(tx, ty, btype, team));
   }
   let replaced = [];
   for (let dy = 0; dy < gh; dy++) for (let dx = 0; dx < gw; dx++) {
@@ -1242,6 +1256,15 @@ function upgradeSalvage(en){
   Object.entries(BLDGS[en.btype].cost).forEach(([k, v]) => { refund[k] = Math.floor(v * frac); });
   return refund;
 }
+// Keep the entity (orders and occupants refer to its ID) and its gate footprint.
+function setStoneBuildingType(b){
+  b.btype = WALL_STONE_MATCH[b.btype];
+  const def = BLDGS[b.btype];
+  b.atk = def.atk || 0;
+  b.buildTime = def.buildTime;
+  b.maxHp = buildingMaxHpFor(b.team, b.btype);
+  b.locked = false;
+}
 // THE wood→stone mechanism. Salvage-swap palisade pieces to their stone
 // counterparts IN PLACE: HP-scaled refund credited before the full stone charge,
 // garrison ejected, each piece reset to a normal construction site villagers
@@ -1278,18 +1301,8 @@ function applyStoneUpgrade(pieces, team){
   spendCost(team, cost);
   pieces.forEach(w => {
     w.salvage = upgradeSalvage(w);   // (the site remembers what its old piece paid out: cancelling it gives that back)
-    let upType = WALL_STONE_MATCH[w.btype];
     if (w.garrison && w.garrison.length) ejectGarrison(w); // a tower under rebuild shelters no one
-    w.btype = upType; // gates keep their footprint/door state (w/h, gateProgress)
-    // A rebuilt gate starts UNLOCKED — the lock is a per-gate toggle the
-    // player set on the OLD piece; the new one shouldn't silently inherit it
-    // (a locked foundation would also seal pathing while it builds).
-    w.locked = false;
-    // Re-stamp the fields createBuilding snapshots from BLDGS (armor/range/
-    // garrisonCap are read live, but atk and buildTime are entity fields).
-    w.atk = BLDGS[upType].atk || 0;
-    w.buildTime = BLDGS[upType].buildTime || 200;
-    w.maxHp = buildingMaxHpFor(team, upType);
+    setStoneBuildingType(w);
     // A normal construction site, same as execBuildPlacement foundations:
     // villagers build it up, it cancels/refunds like any other, and (unbuilt)
     // its tile is a walkable gap in the wall line until construction begins.

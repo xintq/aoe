@@ -47,11 +47,29 @@ function parseScenarioController(c){
 
 function loadScenario(spec){
   spec = spec || {};
-  if(spec.numTeams) NUM_TEAMS = spec.numTeams;
+  const teams = spec.numTeams ?? 2;
+  const size = typeof spec.map === 'number' ? spec.map : MAP_SIZES[spec.map ?? 'medium'];
+  if (!Number.isInteger(teams) || teams < 1 || teams > PLAYER_TEAM_COLORS.length) throw new Error('场景玩家数量无效');
+  if (!Number.isInteger(size) || size < 1 || size > MAP_SIZES.huge) throw new Error('场景地图大小无效');
+  // Check authored objects before restartGame replaces the running world.
+  const objects = spec.entities ?? [];
+  if (!Array.isArray(objects)) throw new Error('场景对象列表无效');
+  for (const o of objects) {
+    const building = o?.b != null;
+    const knownType = building ? o.u == null && Object.hasOwn(BLDGS, o.b) : o?.u != null && Object.hasOwn(UNITS, o.u);
+    if (!knownType)
+      throw new Error('场景中的单位或建筑类型无效');
+    const coordinate = building ? Number.isInteger : Number.isFinite;
+    if (!coordinate(o.x) || !coordinate(o.y) || o.x < 0 || o.y < 0 || o.x >= size || o.y >= size)
+      throw new Error('场景对象的坐标无效');
+  }
+  const terrain = spec.terrain ?? [];
+  if (!Array.isArray(terrain) || terrain.some(o => !o || !Number.isInteger(o.x) || !Number.isInteger(o.y))) throw new Error('场景地形坐标无效');
+  NUM_TEAMS = teams;
+  if (!isPlayerTeam(myTeam)) myTeam = 0;
   // setMapSize consumes __pendingMatchSeed via newMatchSeed → deterministic map
   // + PRNG. Must run BEFORE restartGame (its init()/genMap use the seeded PRNG).
   window.__pendingMatchSeed = (spec.seed != null ? spec.seed : 1) >>> 0;
-  setMapSize(spec.map || 'medium');
   // Fog OFF by default in scenarios: the whole authored map should be visible,
   // and (crucially) the human-team auto-acquire is fog-gated — with fog on,
   // units can't "see"/engage a target beyond their sight radius, which defeats
@@ -59,11 +77,13 @@ function loadScenario(spec){
   // Before restartGame: its init() seeds the viewer's fog grid from this setting.
   window.fogDisabled = spec.fog !== true;
   window.__scenarioMode = true;
-  restartGame(spec.difficulty || 'standard'); // full reset; skips default world
-  window.__scenarioMode = false;
+  try {
+    setMapSize(size, spec.alliances);
+    restartGame(spec.difficulty || 'standard'); // full reset; skips default world
+  } finally { window.__scenarioMode = false; }
 
   // Terrain / resource overrides on the blank grass base.
-  (spec.terrain || []).forEach(o=>{
+  terrain.forEach(o=>{
     let ty = TERRAIN[o.t];
     if(ty === undefined) return;
     let res = o.amount != null ? o.amount : (SCENARIO_RES_DEFAULT[o.t] || 0);
@@ -78,9 +98,9 @@ function loadScenario(spec){
   // Per-team controllers (after restartGame's defaults).
   if(spec.controllers && spec.controllers.length){
     teamControllers = Array.from({length: NUM_TEAMS}, (_, t) => parseScenarioController(spec.controllers[t]));
-    for (const t of spec.aloof || []) if (teamControllers[t]) teamControllers[t].aloof = true;   // allied, but sharing no sight (updateTeamVision)
     if(typeof resetAIStates==='function') resetAIStates();
   }
+  for (const t of spec.aloof || []) if (teamControllers[t]) teamControllers[t].aloof = true;
   if(spec.alliances) teamAlliance = Array.from({length: NUM_TEAMS}, (_, t) => spec.alliances[t] != null ? spec.alliances[t] : t);
   if(spec.names) teamNames = Array.from({length: NUM_TEAMS}, (_, t) => spec.names[t] || null);
   if(spec.colors) teamColorMap = Array.from({length: NUM_TEAMS}, (_, t) => spec.colors[t] != null ? spec.colors[t] : t);
@@ -110,7 +130,7 @@ function loadScenario(spec){
   // Entities: buildings first (so unit spawn-out doesn't fight foundations),
   // then units. Buildings are created complete (createBuilding default).
   let tagged = [];
-  (spec.entities || []).filter(o=>o.b).forEach(o=>{
+  objects.filter(o=>o.b).forEach(o=>{
     // o.w/o.h carry a non-default footprint (e.g. a multi-tile gate sized by
     // gateFootprint in the editor); absent → createBuilding uses the BLDGS default.
     let b = createBuilding(o.b, o.x, o.y, o.team||0, o.w != null ? o.w : null, o.h != null ? o.h : null);
@@ -118,7 +138,7 @@ function loadScenario(spec){
     if(b && o.hp) b.hp = b.maxHp = o.hp;
     if(b && o.tag) tagged.push([o.tag, b.id]);
   });
-  (spec.entities || []).filter(o=>o.u).forEach(o=>{
+  objects.filter(o=>o.u).forEach(o=>{
     let u = createUnit(o.u, o.x, o.y, o.team||0);
     if(u && o.stance) u.stance = o.stance;
     if(u && o.tag) tagged.push([o.tag, u.id]);
@@ -130,10 +150,9 @@ function loadScenario(spec){
 
   // Center the camera on the authored content (its default is STARTS[0], which
   // a scenario usually doesn't use). Harmless headless — render never reads it.
-  let ents = spec.entities || [];
-  if((spec.camera || ents.length) && typeof toIso==='function'){
-    let cx = spec.camera ? spec.camera.x : ents.reduce((s,e)=>s+e.x,0)/ents.length;
-    let cy = spec.camera ? spec.camera.y : ents.reduce((s,e)=>s+e.y,0)/ents.length;
+  if((spec.camera || objects.length) && typeof toIso==='function'){
+    let cx = spec.camera ? spec.camera.x : objects.reduce((s,e)=>s+e.x,0)/objects.length;
+    let cy = spec.camera ? spec.camera.y : objects.reduce((s,e)=>s+e.y,0)/objects.length;
     let iso = toIso(cx, cy);
     camX = iso.ix; camY = iso.iy;
     window.targetCamX = camX; window.targetCamY = camY; window.cameraFollowId = null;

@@ -30,7 +30,10 @@ onNetMessage((msg) => {
         // fromOpponentMirror: WE are the original host recovering from the
         // guest's live copy — the guest stays team 1, no team swap (see
         // applySavedGame, js/save.js).
-        applySavedGame(msg.data, { fromOpponentMirror: true });
+        if (!applySavedGame(msg.data, { fromOpponentMirror: true })) {
+          showMpStatus('无法恢复对局，详细信息见浏览器控制台。');
+          return;
+        }
         // The snapshot was authored by the GUEST — drop its UI leftovers
         // and look at our own base instead of wherever they were looking.
         selected = [];

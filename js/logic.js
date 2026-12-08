@@ -14,8 +14,8 @@ function canPlace(type,x,y,team=0,ignoreAge=false,rejectUnits=false){
     // gate (rebuild/repair in place). gateFootprint picks the run (prefers
     // 3-tile, falls back to 2) — use it here so placement validation checks
     // EXACTLY the tiles that get built.
-    let isWall = (tx, ty) => gateBaseAt(tx, ty, type, team);
-    ({ ox, oy, gw: bw, gh: bh } = gateFootprint(x, y, isWall));
+    let isWall = (tx, ty) => gateWallAt(tx, ty, type, team);
+    ({ ox, oy, gw: bw, gh: bh } = gateFootprint(x, y, type, team));
     if (bw === 1 && bh === 1 && !(isWall(x, y) && gateDiagRun(x, y, isWall))) return false; // no matching run to build on (one tile: on a diagonal run)
   }
   // rejectUnits (EDITOR only): the editor drops a COMPLETE, instantly-solid
@@ -3648,15 +3648,10 @@ function handleDeath(e,killerTeam){
     }
     // A destroyed (or deleted) building's garrison pops out alive (AoE2: only a sunk transport kills its passengers).
     if(e.garrison&&e.garrison.length>0)ejectGarrison(e);
-    let b=BLDGS[e.btype];
-    for(let dy=0;dy<e.h;dy++)for(let dx=0;dx<e.w;dx++){
-      if(e.y+dy<MAP&&e.x+dx<MAP){map[e.y+dy][e.x+dx].occupied=null;markMapDirty(e.x+dx,e.y+dy);
-        if(b.isFarm)map[e.y+dy][e.x+dx].t=TERRAIN.GRASS;}
-    }
-    passabilityChangedAt(e.x,e.y,e.w,e.h);
+    clearBuildingFootprint(e);
     // A Town Center lost can be built again by the team's villagers (the knockout is decided below, once it is gone).
     if(e.btype==='TC'&&e.team===localHumanTeam&&!window.__resim&&teamCanRebuild(e.team,e))
-      showMsg('你的城镇中心已被摧毁，村民可以重建！');
+      showMsg('城镇中心已被摧毁。选中村民，打开“经济建筑”即可重建。');
   }
   // Death blood burst — bigger than the per-hit spatter, marks the kill.
   // Bears get a heavier burst to match their bulk.
@@ -4074,12 +4069,7 @@ function updateBuildingResearch(e){
     e.research.tick++;
     if(e.research.tick>=ticks){
       if(isAge){
-        teamAge[e.team]=target;
-        rescaleTeamBuildingHp(e.team);   // the new age raises every building's ceiling
-        // TEMP (AUTO_APPLY_TECHS_AT_AGE): free auto-grant of the new age's techs,
-        // in registry order — the original behavior while paid manual research
-        // is tuned. Live-read effects key off the teamTechs bit via hasUpgrade.
-        let cardNames=AUTO_APPLY_TECHS_AT_AGE?applyAgeUpgrades(e.team,target):[];
+        const cardNames = setTeamAge(e.team, target);
         // AoE2-style power-spike aggression: an AI that just advanced presses
         // its (freshly bumped) army — controlAIMilitary reads this stamp.
         if(AI_STATES&&AI_STATES[e.team])AI_STATES[e.team].lastAgeUpTick=tick;

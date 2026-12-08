@@ -70,10 +70,9 @@ function setMapSize(sizeKey, alliances){
   // host/single-player draws a fresh one.
   newMatchSeed(window.__pendingMatchSeed);
   window.__pendingMatchSeed = null;
-  // The map is at least big enough for the players: e.g. four corner resource kits (reach ~12*scale
-  // tiles each) plus the contested-center deposits collide on a 60-tile map.
-  if((MAP_SIZES[sizeKey]||MAP_SIZES.medium)<MAP_SIZES[minMapSizeFor(NUM_TEAMS)])sizeKey=minMapSizeFor(NUM_TEAMS);
-  MAP=MAP_SIZES[sizeKey]||MAP_SIZES.medium;
+  // Procedural starting areas need room for their resources. A scenario supplies its own layout.
+  MAP = window.__scenarioMode && Number.isInteger(sizeKey) ? sizeKey : (MAP_SIZES[sizeKey] || MAP_SIZES.medium);
+  if (!window.__scenarioMode) MAP = Math.max(MAP, MAP_SIZES[minMapSizeFor(NUM_TEAMS)]);
   let lo=10, hi=MAP-13;
   let corners=[[lo,lo],[hi,lo],[lo,hi],[hi,hi]];
   let c=corners[simRandInt(0,3)];
@@ -236,13 +235,13 @@ const GATE_WALL_MATCH = { GATE: 'WALL', SGATE: 'SWALL' };
 // counterpart builds the upgrade in place (build-over), the same salvage-swap
 // the Upgrade button triggers (execUpgradeWalls, js/commands.js).
 const WALL_STONE_MATCH = { WALL: 'SWALL', GATE: 'SGATE', PTOWER: 'TOWER' };
-// Given a clicked tile and an isWall(x,y) predicate (matching-material wall,
-// same team), pick the gate footprint: prefer a 3-tile run through the click
-// (centred, then shifted), then a 2-tile run, else a lone 1x1. Horizontal
-// (E-W) is preferred over vertical when both fit, matching the old order.
-// Returns {ox, oy, gw, gh}. Shared by player (commands.js) and AI (ai.js) so
-// both stay in lockstep on gate sizing.
-function gateFootprint(x, y, isWall){
+// A replacement keeps the clicked gate's footprint. A new gate spans only matching walls:
+// including neighbouring gates in that run could partly overwrite them and leave stale occupancy.
+function gateFootprint(x, y, btype, team){
+  const gate = buildingAtTile(x, y);
+  if (gate && gate.team === team && (gate.btype === btype || WALL_STONE_MATCH[gate.btype] === btype))
+    return { ox:gate.x, oy:gate.y, gw:gate.w, gh:gate.h };
+  const isWall = (tx, ty) => gateWallAt(tx, ty, btype, team);
   // 3-wide E-W: centred, then extend right, then extend left
   if (isWall(x-1, y) && isWall(x, y) && isWall(x+1, y)) return { ox:x-1, oy:y, gw:3, gh:1 };
   if (isWall(x, y) && isWall(x+1, y) && isWall(x+2, y)) return { ox:x,   oy:y, gw:3, gh:1 };
@@ -267,23 +266,9 @@ const WALL_DIAGONALS = false;
 // posts (they stay walls). The run through (x, y): 1 = (x-1,y+1)..(x+1,y-1), across the screen; 2 = (x-1,y-1)..(x+1,y+1),
 // down it; 0 = none. A unit crosses the doorway corner to corner or straight: both are open beside a diagonal run.
 function gateDiagRun(x, y, isWall){ return !WALL_DIAGONALS ? 0 : isWall(x-1, y+1) && isWall(x+1, y-1) ? 1 : isWall(x-1, y-1) && isWall(x+1, y+1) ? 2 : 0; }
-// Tiles a gate of `btype` can span (the isWall predicate for gateFootprint):
-// an allied WALL of the gate's material, OR an allied gate of the SAME type.
-// The gate case lets a gate snap onto / rebuild over an existing gate — so
-// the placement ghost still reads as a gate when you hover an existing one
-// (its walls are gone), and it enables build-over-gate repair. The WALL check
-// is the original origin scan (unchanged → wall-based placement is byte-for-
-// byte identical); the gate check uses the occupancy grid so a multi-tile gate
-// is detected on ANY of its tiles, not just its origin. Shared by canPlace,
-// resolveBuildingPlacement, and drawGhost so snapping/validity/ghost agree.
-function gateBaseAt(x, y, btype, team){
-  if (entities.find(en => en.type === 'building' && en.x === x && en.y === y && en.btype === GATE_WALL_MATCH[btype] && en.team === team)) return true;
-  if (x < 0 || y < 0 || x >= MAP || y >= MAP) return false;
-  let id = map[y][x] && map[y][x].occupied;
-  let e = id && entitiesById.get(id);
-  // Snap onto a same-type gate (rebuild) OR the palisade gate this stone gate
-  // upgrades (build-over) — both share the doorway's footprint.
-  return !!(e && e.type === 'building' && (e.btype === btype || WALL_STONE_MATCH[e.btype] === btype) && e.team === team);
+function gateWallAt(x, y, btype, team){
+  const wall = buildingAtTile(x, y);
+  return !!wall && wall.team === team && wall.btype === GATE_WALL_MATCH[btype];
 }
 function ageBonus(team){ return teamAge && isPlayerTeam(team) ? teamAge[team] : 0; }
 
@@ -436,21 +421,20 @@ function applyAgeUpgrades(team, age){
 }
 // Directly SET a team's age (editor / scenario / loader — the game itself
 // advances age via Town Center research over time, there's no instant setter).
-// Techs are now independent of age (researched at their owning building), so this only
-// sets the age number; it does NOT grant any upgrades. Clamped to 0..2
-// (Dark/Feudal/Castle).
+// Existing buildings follow the new age's HP values just as they do after an in-game age advancement.
 function setTeamAge(team, age){
   if(!teamAge)resetTeamAge();
   if(!teamTechs)resetTeamTechs(); // applyAgeUpgrades→applyTech below needs a non-null bitmask
   age=Math.max(0,Math.min(2,age|0));
-  // TEMP (AUTO_APPLY_TECHS_AT_AGE): sweep each newly-reached age's free techs,
-  // so an editor/scenario/loaded team at a higher age has them (applyAgeUpgrades
-  // is idempotent — skips owned cards, so lowering/reloading never doubles).
-  if(AUTO_APPLY_TECHS_AT_AGE){
-    let cur=teamAge[team]||0;
-    for(let a=cur+1;a<=age;a++)applyAgeUpgrades(team,a);
-  }
-  teamAge[team]=age;
+  const previousAge = teamAge[team] || 0;
+  if (previousAge === age) return [];
+  const previousLimits = teamBuildingHpLimits(team);
+  teamAge[team] = age;
+  rescaleTeamBuildingHp(team, previousLimits);
+  const cards = [];
+  if (AUTO_APPLY_TECHS_AT_AGE)
+    for (let a = previousAge + 1; a <= age; a++) cards.push(...applyAgeUpgrades(team, a));
+  return cards;
 }
 // +1 attack per Forging/Iron Casting held — spawn-time counterpart of the
 // apply() sweeps above (attack is snapshotted onto entities).
@@ -1373,10 +1357,6 @@ function markScoutedBuildings(){
   });
 }
 
-// Advancing an age raises every standing building's ceiling. Damage is kept as
-// a FRACTION so a half-ruined barracks stays half-ruined; an untouched one
-// stays exactly full (no rounding drift). A foundation's hp IS its build
-// progress, so only its ceiling moves. Mirrors the editor's rederiveTeamStats.
 // THE research duration for a team: the authored ticks, scaled by that team's
 // aiTimeMult. Three places computed this — the completion check (logic.js) and
 // BOTH progress bars (ui.js, render-buildings.js) — and only the completion
@@ -1393,9 +1373,14 @@ function trainDurationFor(team, utype){
   return Math.round(UNITS[utype].trainTime * aiTimeMult(team));
 }
 
-function rescaleTeamBuildingHp(team){
+function teamBuildingHpLimits(team){
+  return Object.fromEntries(Object.keys(BLDGS).map(type => [type, buildingMaxHpFor(team, type)]));
+}
+// Preserve a scenario's authored HP ceiling and a damaged building's health fraction.
+function rescaleTeamBuildingHp(team, previousLimits){
   entities.forEach(e => {
     if (e.type !== 'building' || e.team !== team || e.hp <= 0) return;
+    if (previousLimits && previousLimits[e.btype] !== e.maxHp) return;
     let newMax = buildingMaxHpFor(team, e.btype);
     if (newMax === e.maxHp) return;
     if (!e.complete) { e.maxHp = newMax; return; }

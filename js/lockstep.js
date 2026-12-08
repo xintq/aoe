@@ -472,6 +472,7 @@ function lockstepRestore(snap){
   gameOver = st.gameOver; won = st.won;
   nextId = st.nextId; nextProjectileId = st.nextProjectileId;
   simRngState = st.simRngState;
+  if (GAME_SPEED !== st.speed) setGameSpeed(st.speed);
   window.bellRinging = st.bellRinging;
   if (st.exploredSim) teamExploredGrid = st.exploredSim;
   else resetTeamVision(); // fog-off snapshot: grids were zeroed and unmaintained — fresh zeros are exact
@@ -534,6 +535,8 @@ const LOCKSTEP_MAX_RESYNCS = 5;
 
 function lockstepBuildResyncState(){
   let st = lockstepCaptureState();
+  st.matchSeed = matchSeed; // a fresh guest may later return this world to a recovering host
+  st.pendingCommands = pendingCommands();
   // null under All-Visible (see lockstepCaptureState) — also keeps the
   // resync/rejoin wire payload free of NUM_TEAMS x MAP^2 dead bytes.
   if (st.exploredSim) st.exploredSim = st.exploredSim.map(g => Array.from(g));
@@ -570,6 +573,7 @@ function lockstepApplyResync(state){
   gameOver = state.gameOver; won = state.won;
   nextId = state.nextId; nextProjectileId = state.nextProjectileId;
   simRngState = state.simRngState;
+  matchSeed = state.matchSeed;
   window.bellRinging = state.bellRinging;
   // Fresh vision grids first (a fresh page has none: the first tick's lazy reset wiped the restored explored grids),
   // then the explored memory on top — the visible counts rebuild next tick (resetTeamVision forces it).
@@ -614,6 +618,9 @@ function lockstepApplyResync(state){
     // every peer drops the duplicates (scheduleCommand).
     if (netRole === 'guest') commandQueue.forEach((arr, t) => { if (t > tick) for (const c of arr) if (c.seat === mySeat) sendToAllPeers({ type: 'cmd-ls', execTick: t, seq: c.seq, cmd: c.cmd }); });
   }
+  // A fresh tab missed commands already in transit before it joined. Merge the host queue with
+  // still-pending commands from this timeline (scheduleCommand deduplicates by tick, seat and sequence).
+  restorePendingCommands(state.pendingCommands);
   lockstepSnapshots.length = 0;
   DET.history.length = 0;
   lockstepResyncBarrier = tick;

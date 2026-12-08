@@ -61,6 +61,11 @@ function detEntityHash(e){
   h = detMix(h, e.buildTarget == null ? -1 : e.buildTarget);
   h = detMix(h, e.garrisonTarget == null ? -1 : e.garrisonTarget);
   h = detMix(h, e.path ? e.path.length : -1);
+  if (e.path && e.path.length) {
+    // Both the active leg's anchor and its waypoints feed the next movement step.
+    h = detMixFloat(h, e.fromX); h = detMixFloat(h, e.fromY);
+    for (const point of e.path) { h = detMixFloat(h, point.x); h = detMixFloat(h, point.y); }
+  }
   h = detMixFloat(h, e.moveT || 0);
   h = detMixFloat(h, e.progress || 0);
   h = detMixFloat(h, e.carrying || 0);
@@ -125,6 +130,16 @@ function detEntityHash(e){
   h = detMixFloat(h, e.defendX || 0);
   h = detMixFloat(h, e.defendY || 0);
   h = detMix(h, e.savedTask ? 1 : 0);
+  if (e.savedTask) {
+    const job = e.savedTask;
+    h = detMixStr(h, job.task); h = detMixStr(h, job.prevTask);
+    h = detMix(h, job.gatherX ?? -2); h = detMix(h, job.gatherY ?? -2);
+    h = detMix(h, job.buildTarget ?? -1); h = detMix(h, job.target ?? -1);
+    if (job.buildQueue) {
+      h = detMix(h, job.buildQueue.length);
+      for (const id of job.buildQueue) h = detMix(h, id);
+    }
+  }
   h = detMix(h, e.buildBackoffUntil || 0); // AI assigners read this on later ticks
   // Retry/throttle/avoid umbrellas (js/logic.js retryFail/avoidAdd): they
   // decide WHICH TICK pathfinding and give-up fire on — unhashed, a
@@ -204,7 +219,7 @@ function detEntityHash(e){
 // sim reads it on a later tick; otherwise add it to DET_UNHASHED_KEYS.
 const DET_HASHED_KEYS = new Set([
   'id','type','btype','utype','team','x','y','hp','task','target','buildTarget','guard',
-  'garrisonTarget','path','moveT','progress','carrying','carryType','atkCooldown',
+  'garrisonTarget','path','fromX','fromY','moveT','progress','carrying','carryType','atkCooldown','setup',
   'gatherCooldown','garrisonedIn','complete','research','leashCooling','atk','range',
   'speed','carryMax','maxHp','exhausted','trainTick','buildProgress','workTick',
   'curWorkers','lastWorkers','repairAccum','rallyX','rallyY','rallyTargetId','queue',
@@ -217,7 +232,6 @@ const DET_HASHED_KEYS = new Set([
 // Viewer-only, cosmetic, constant-from-type, or derivable from already-hashed
 // state — legitimately NOT hashed:
 const DET_UNHASHED_KEYS = new Set([
-  'fromX','fromY',        // render interpolation anchor (derived from x/path/moveT)
   'tx','ty',              // creation copy of x/y, not sim-mutated
   'dir','facing','facingNorth','pendingDir','pendingDirT', // sprite facing (render-only)
   'female','foodSrc','lastX','lastY','smoothX','smoothY', // cosmetic/render signals

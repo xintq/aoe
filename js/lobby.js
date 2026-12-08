@@ -248,11 +248,13 @@ function lobbySetTeam(idx, team){
   if (netRole === 'host') {
     if (!lobbyState.seats[idx]) return;
     lobbyState.seats[idx].team = team;
+    lobbyState.seats[idx].with = null;
     lobbyBroadcast();
   } else if (idx === lobbyMySeatIndex()) {
     lobbyState.seats[idx].team = team;
+    lobbyState.seats[idx].with = null;
     renderLobby();
-    sendLobbySeat();
+    sendLobbySeat({ team, with: null });
   }
 }
 
@@ -265,7 +267,7 @@ function lobbySetWith(idx, other){
     lobbyBroadcast();
   } else if (idx === lobbyMySeatIndex()) {
     lobbyState.seats[idx].with = other;
-    sendLobbySeat();   // (the host's answer redraws the roster: the seat moves)
+    sendLobbySeat({ with: other });   // (the host's answer redraws the roster: the seat moves)
   }
 }
 
@@ -532,7 +534,6 @@ function buildSeatRow(seat, t){
   teamSel.onchange = () => {
     const v = teamSel.value;
     if (v[0] === 'w') { lobbySetWith(t, parseInt(v.slice(1), 10)); return; }
-    if (town) lobbySetWith(t, null);
     lobbySetTeam(t, v === '' ? null : parseInt(v, 10));
   };
   row.appendChild(teamSel);
@@ -610,7 +611,7 @@ function lobbyEditName(val){
   } else {
     let me = lobbyState.seats[lobbyMySeatIndex()];
     if (me) me.name = name;
-    sendLobbySeat();
+    sendLobbySeat({ name });
   }
 }
 
@@ -620,7 +621,7 @@ function lobbyPickColor(idx){
   if (lobbyTakenColors(me).has(idx)) return; // another human has it — ignore
   lobbyState.seats[me].colorIdx = idx;
   if (netRole === 'host') { lobbyReassignAiColors(lobbyState.seats); lobbyBroadcast(); }
-  else { renderLobby(); sendLobbySeat(); }
+  else { renderLobby(); sendLobbySeat({ colorIdx: idx }); }
 }
 
 // Host-only: settings radios changed.
@@ -659,15 +660,14 @@ function onLobbyReadyClicked(){
   if (!me) return;
   me.ready = !me.ready;
   renderLobby();
-  sendLobbySeat();
+  sendLobbySeat({ ready: me.ready });
 }
 
-// Guest -> host request with this tab's current seat prefs.
-function sendLobbySeat(){
+// The host may have edited the team or shared town since the last roster reached this guest.
+// Send only the fields changed by this action.
+function sendLobbySeat(changes){
   if (netRole !== 'guest') return;
-  let s = lobbyState.seats[lobbyMySeatIndex()] || {};
-  sendToHost({ type: 'lobby-seat', name: s.name || '', colorIdx: s.colorIdx || 0, ready: !!s.ready,
-    team: s.team == null ? null : s.team, with: s.with == null ? null : s.with });
+  sendToHost({ type: 'lobby-seat', ...changes });
 }
 
 // Host: validate + merge a guest's seat request, then rebroadcast. The
@@ -687,7 +687,7 @@ function hostApplyLobbySeat(msg, src){
     s.team = msg.team;
   }
   if (msg.with === null || Number.isInteger(msg.with)) s.with = msg.with;   // (checked by lobbyNormalize)
-  s.ready = !!msg.ready;
+  if (typeof msg.ready === 'boolean') s.ready = msg.ready;
   lobbyReassignAiColors(lobbyState.seats); // AI slide off the guest's chosen color
   lobbyBroadcast();
 }

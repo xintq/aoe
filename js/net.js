@@ -134,7 +134,7 @@ function mpTabId(){
 // stale cached build while the other has today's is a very real failure
 // mode that otherwise surfaces as inexplicable desync instead of a clear
 // "refresh your page".
-const NET_PROTOCOL_VERSION = 55; // v55: a steered villager gathers on its own but holds a full load till the player banks it; units keep apart by their drawn size — walkers by their length (crowdedAhead), standing units by their bodies (separateUnits), walkers meeting head-on keep right (WALKER_SIDESTEP on) — sim trajectories differ; v54: a barracks' yard guard (e.guard: a spearman who strikes from inside its yard — sim rule, hashed); v53: fighters step in without walking into bodies (press hysteresis: pressWalk hashed), chasers share one approach plan with claimed contact tiles, the AI's field squad grows to commitPercent of the army in waveCap groups — sim trajectories differ; v52: formations laid on whole tiles turned to 8 directions, siege takes a formation, a new formation reforms the group at once (formDir hashed); v51: formations — e.formation (hashed) and the 'set-formation' command; v50: a trebuchet sees 18 tiles (AoC LOS; sim vision: peers must agree); v49: AI reaction time in real seconds (aiReactTicks/aiPace), easy AI eased, units train only where they belong; v48: a unit nudged off its tile centre beside a building steps onto it to make contact (sim rule: a hauler no longer freezes); v47: knights train at the Castle; the dragon takes its next prey at once and pivots faster standing (sim rules); v46: a trebuchet hits a unit 15% of the time (AoC accuracy; sim rules: peers must agree); v45: the Castle and the Trebuchet (new building and unit, its set-up clock hashed); v44: the ridden dragon aims its fire at its target; v43: it picks its own targets (sim rules: peers must agree). v42: shared towns — several players on one team: commands are keyed by seat, lockstep-start/-resume carry yourSeat + co (js/core.js coSeats), lobby seats carry `with`; v41: the match's Dragon option rides lockstep-start ('dragon'); an Easy AI spares villagers only while their town stands; v40: AI: no houses past the population limit, builds houses ahead when rich, cuts wood beyond a bare town; press-to-contact keeps findPath's corner rule; v39: AI camps keep their distance from earlier camps (retired ones too); v38: the AI keeps a walking lane round what it builds; v37: a dragon brought down mid-meal lets its sheep go; the knockout counts only a finished Town Center; v36: the dragon's ride is two minutes of game time (30 s at 4x, a minute at 2x, two at 1x); v35: a sheep is offered to the dragon by ordering it onto it (offerTo), not by grazing near; v34: the dragon eats its offering before the ride (eatLeft / eatId / offered: sim state); v33: the dragon can be ridden (a sheep offered to it: flight, its own hashed state, 'dragon-fire'), a lost Town Center can be rebuilt, the AI never resigns — an older peer would desync; v32: a dropped player no longer pauses the match — 'match-presence' (missing seats + the shared pause flag), 'pause-request', and the stand-in set-controller; v31: a menu no longer pauses a multiplayer match (guest-menu and the menu match-pause are gone); v30: the input-delay cap is wall time (inputDelayMax), so an older peer would drop far-ahead commands; v29: trade gold strictly by Market distance (tradeGold: none inside the deadzone, paid for the route it ends on); v28: up to 10 seats; v27: chasers re-aim on per-unit ticks and chase searches are budgeted per tick (combatApproach) — sim trajectories differ; v26: up to 8 seats, the 'huge' map size and the 5-8 player ring layout (setMapSize) — an older peer would build a different map; v25: AI scripts — an AI seat's plan rides its controller (lobby seats aiPlan/aiScript, lockstep-start), its levers in AI state (hashed); v24: tick reports carry `sl` (how early each sender's commands arrived) and each peer adapts its own input delay; v23: snapshots/resync carry the map packed (terrain + resources arrays; occupancy re-derived), checksums every 10th tick; v22: snapshots/resync carry the scenario trigger script + state (js/triggers.js), the 'scenario-signal' command; v21: the field-squad AI army, region-based reachability and local region mending, AI economy/shelter changes — sim trajectories differ, mixed versions would desync; v20: vision refreshes at the START of the tick, archers' own attack line at spawn, resync carries numTeams + resends a guest's pending commands (deduped by team+seq) — mixed versions would desync; v19: character-mode 'halt' command (a steered unit stops where it is) + the 2026-09 sim changes (2 farmers per farm, AI shelter break-out / wave join, timebase fixes) — mixed versions would desync; v18: character mode — autopilot + possess commands (e.possessed hashed, the AI skips it); v17: Ballistics (projectiles lead a moving target) plus footprint-aware attack approach/acquire and closest-approach walks — sim trajectories differ, so mixed versions would desync; v16: manual research — per-team teamTechs bitmask replaces auto-applied age-up upgrades (techs researched at their owning buildings, age-up at the TC), folded into simChecksum + snapshots, so mixed versions would desync; v15: honor-system seat reclaim — host offers a 'seat-list' of reclaimable (disconnected human) seats to an unknown-identity mid-match/save-load joiner instead of a flat denial, guest answers 'claim-seat'; ALSO the checksum now folds 6 more entity fields (atkCooldown/gatherCooldown/range/speed/carryMax/maxHp), so mixed versions would desync; v14: AI information parity — vision-grid AI spotting (aiVisibleEnemies via entityVisibleToTeam), phase-anchored vision refresh cadence (VISION_REFRESH_PERIOD), intel memory (dense decaying strengthByTeam, contact + remembered-TC marches, ghost-clearing) and tileHiddenForTeam applying to AI teams: sim semantics changed, mixed versions would desync; v13: the exclusive order slot (e.order replaces guard*/followId/autoScout/moveGoal on entities; sim leash/acquire/order semantics changed — mixed versions would desync); v12: host-relay star for up to 4 players — 'hello'/'welcome' seat binding, relayed cmd-ls/tick/chat carry `from`, per-recipient yourSeat/yourTeam in lobby-sync/lockstep-start/lockstep-resume, match-pause/set-controller; v11: pre-match lobby handshake (lobby-open/lobby-sync/lobby-seat, js/lobby.js) + names/colors in lockstep-start/lockstep-resume; ALSO genMap main-stone/gold placement search widened (js/map.js) — same seed yields a different map than v10, so mixed versions would desync; v10: battering ram is a trainable sim unit (js/core.js UNITS.ram); v9: age-up upgrade cards change sim math (js/core.js UPGRADES); v8: age system — teamAge + TC research in snapshots and simChecksum (js/core.js AGES)
+const NET_PROTOCOL_VERSION = 56; // v56: lobby-seat sends only edited fields; resync includes unexecuted orders; rollback restores speed, gate replacements preserve footprints and cleared farms lose their food, fresh matches discard old projectiles, scenario trigger targeting is deterministic, and the checksum includes route contents and interrupted work; v55: a steered villager gathers on its own but holds a full load till the player banks it; units keep apart by their drawn size — walkers by their length (crowdedAhead), standing units by their bodies (separateUnits), walkers meeting head-on keep right (WALKER_SIDESTEP on) — sim trajectories differ; v54: a barracks' yard guard (e.guard: a spearman who strikes from inside its yard — sim rule, hashed); v53: fighters step in without walking into bodies (press hysteresis: pressWalk hashed), chasers share one approach plan with claimed contact tiles, the AI's field squad grows to commitPercent of the army in waveCap groups — sim trajectories differ; v52: formations laid on whole tiles turned to 8 directions, siege takes a formation, a new formation reforms the group at once (formDir hashed); v51: formations — e.formation (hashed) and the 'set-formation' command; v50: a trebuchet sees 18 tiles (AoC LOS; sim vision: peers must agree); v49: AI reaction time in real seconds (aiReactTicks/aiPace), easy AI eased, units train only where they belong; v48: a unit nudged off its tile centre beside a building steps onto it to make contact (sim rule: a hauler no longer freezes); v47: knights train at the Castle; the dragon takes its next prey at once and pivots faster standing (sim rules); v46: a trebuchet hits a unit 15% of the time (AoC accuracy; sim rules: peers must agree); v45: the Castle and the Trebuchet (new building and unit, its set-up clock hashed); v44: the ridden dragon aims its fire at its target; v43: it picks its own targets (sim rules: peers must agree). v42: shared towns — several players on one team: commands are keyed by seat, lockstep-start/-resume carry yourSeat + co (js/core.js coSeats), lobby seats carry `with`; v41: the match's Dragon option rides lockstep-start ('dragon'); an Easy AI spares villagers only while their town stands; v40: AI: no houses past the population limit, builds houses ahead when rich, cuts wood beyond a bare town; press-to-contact keeps findPath's corner rule; v39: AI camps keep their distance from earlier camps (retired ones too); v38: the AI keeps a walking lane round what it builds; v37: a dragon brought down mid-meal lets its sheep go; the knockout counts only a finished Town Center; v36: the dragon's ride is two minutes of game time (30 s at 4x, a minute at 2x, two at 1x); v35: a sheep is offered to the dragon by ordering it onto it (offerTo), not by grazing near; v34: the dragon eats its offering before the ride (eatLeft / eatId / offered: sim state); v33: the dragon can be ridden (a sheep offered to it: flight, its own hashed state, 'dragon-fire'), a lost Town Center can be rebuilt, the AI never resigns — an older peer would desync; v32: a dropped player no longer pauses the match — 'match-presence' (missing seats + the shared pause flag), 'pause-request', and the stand-in set-controller; v31: a menu no longer pauses a multiplayer match (guest-menu and the menu match-pause are gone); v30: the input-delay cap is wall time (inputDelayMax), so an older peer would drop far-ahead commands; v29: trade gold strictly by Market distance (tradeGold: none inside the deadzone, paid for the route it ends on); v28: up to 10 seats; v27: chasers re-aim on per-unit ticks and chase searches are budgeted per tick (combatApproach) — sim trajectories differ; v26: up to 8 seats, the 'huge' map size and the 5-8 player ring layout (setMapSize) — an older peer would build a different map; v25: AI scripts — an AI seat's plan rides its controller (lobby seats aiPlan/aiScript, lockstep-start), its levers in AI state (hashed); v24: tick reports carry `sl` (how early each sender's commands arrived) and each peer adapts its own input delay; v23: snapshots/resync carry the map packed (terrain + resources arrays; occupancy re-derived), checksums every 10th tick; v22: snapshots/resync carry the scenario trigger script + state (js/triggers.js), the 'scenario-signal' command; v21: the field-squad AI army, region-based reachability and local region mending, AI economy/shelter changes — sim trajectories differ, mixed versions would desync; v20: vision refreshes at the START of the tick, archers' own attack line at spawn, resync carries numTeams + resends a guest's pending commands (deduped by team+seq) — mixed versions would desync; v19: character-mode 'halt' command (a steered unit stops where it is) + the 2026-09 sim changes (2 farmers per farm, AI shelter break-out / wave join, timebase fixes) — mixed versions would desync; v18: character mode — autopilot + possess commands (e.possessed hashed, the AI skips it); v17: Ballistics (projectiles lead a moving target) plus footprint-aware attack approach/acquire and closest-approach walks — sim trajectories differ, so mixed versions would desync; v16: manual research — per-team teamTechs bitmask replaces auto-applied age-up upgrades (techs researched at their owning buildings, age-up at the TC), folded into simChecksum + snapshots, so mixed versions would desync; v15: honor-system seat reclaim — host offers a 'seat-list' of reclaimable (disconnected human) seats to an unknown-identity mid-match/save-load joiner instead of a flat denial, guest answers 'claim-seat'; ALSO the checksum now folds 6 more entity fields (atkCooldown/gatherCooldown/range/speed/carryMax/maxHp), so mixed versions would desync; v14: AI information parity — vision-grid AI spotting (aiVisibleEnemies via entityVisibleToTeam), phase-anchored vision refresh cadence (VISION_REFRESH_PERIOD), intel memory (dense decaying strengthByTeam, contact + remembered-TC marches, ghost-clearing) and tileHiddenForTeam applying to AI teams: sim semantics changed, mixed versions would desync; v13: the exclusive order slot (e.order replaces guard*/followId/autoScout/moveGoal on entities; sim leash/acquire/order semantics changed — mixed versions would desync); v12: host-relay star for up to 4 players — 'hello'/'welcome' seat binding, relayed cmd-ls/tick/chat carry `from`, per-recipient yourSeat/yourTeam in lobby-sync/lockstep-start/lockstep-resume, match-pause/set-controller; v11: pre-match lobby handshake (lobby-open/lobby-sync/lobby-seat, js/lobby.js) + names/colors in lockstep-start/lockstep-resume; ALSO genMap main-stone/gold placement search widened (js/map.js) — same seed yields a different map than v10, so mixed versions would desync; v10: battering ram is a trainable sim unit (js/core.js UNITS.ram); v9: age-up upgrade cards change sim math (js/core.js UPGRADES); v8: age system — teamAge + TC research in snapshots and simChecksum (js/core.js AGES)
 
 // CompressionStream/DecompressionStream are stream-based (write in, read
 // chunks out), so both directions are inherently async. A single already-
@@ -279,18 +279,18 @@ function queueSend(conn, msg){
 }
 
 let recvQueue = Promise.resolve();
-// `conn` is passed on the HOST so the message can be attributed to a seat
-// at dispatch time (after the async decompress — the binding may complete
-// between arrival and dispatch, and FIFO ordering guarantees the hello
-// that binds it is processed first). Guests pass nothing: their only link
-// is the host.
+// Resolve the connection at dispatch, after decompression: a pending host connection
+// may have acquired a seat, or the user may have left or rejoined the session.
 function queueReceive(data, conn){
+  const epoch = netSessionEpoch;
   netBytesReceived += (data instanceof Uint8Array ? data : new Uint8Array(data)).length;
   recvQueue = recvQueue
     .then(() => decompressMessage(data))
     .then(msg => {
-      if (netRole === 'host' && conn) {
+      if (epoch !== netSessionEpoch || !netRole || (netRole === 'guest' && netConn !== conn)) return;
+      if (netRole === 'host') {
         if (!msg || typeof msg !== 'object') return;
+        if (!netGuestByConn(conn) && !netPendingConns.some(p => p.conn === conn)) return;
         if (msg.type === 'hello') { hostHandleHello(msg, conn); return; }
         // A seat-picker answer arrives on a still-unbound conn (the joiner was
         // offered a list, never seated) — handle it before the rec lookup.
@@ -404,6 +404,7 @@ function wireGuestConnection(conn){
   netConn = conn;
   lastNetRecvAt = performance.now();
   conn.on('open', () => {
+    if (netConn !== conn || netRole !== 'guest') return;
     netConnected = true;
     lastNetRecvAt = performance.now();
     if (window.onNetConnectionOpen) window.onNetConnectionOpen();
@@ -414,7 +415,7 @@ function wireGuestConnection(conn){
     // stale messages — same netConn guard the 'close' handler uses.
     if (netConn !== conn) return;
     lastNetRecvAt = performance.now();
-    queueReceive(data);
+    queueReceive(data, conn);
   });
   conn.on('close', () => {
     if (netConn === conn) handleConnectionLost();
@@ -596,8 +597,9 @@ function netTurnReady(){
 }
 function netNewPeer(id){ return id ? new Peer(id, { config: NET_ICE }) : new Peer({ config: NET_ICE }); }
 // Bumped by teardownNet: a session begun before a teardown never creates its
-// Peer once the TURN wait ends (its promise just stays pending).
+// Peer after the TURN wait, or install an old connection after a new session starts.
 let netSessionEpoch = 0;
+function netCancelled(){ return new DOMException('Session cancelled', 'AbortError'); }
 
 // Keep the HOST's signaling registration alive. Losing the signaling socket
 // (sleep, backgrounded tab, server hiccup) doesn't touch live DataConnections,
@@ -656,54 +658,41 @@ function netIceWhy(conn){
 // to release a dead session's id). The save-file re-host flow keeps the
 // non-strict fallback: a brand-new guest just uses whatever link is shown.
 function hostSession(desiredId, strict){
-  let epoch = netSessionEpoch;
+  const epoch = netSessionEpoch;
   if (typeof Peer !== 'undefined') netRole = 'host';
   return netTurnReady().then(() => new Promise((resolve, reject) => {
-    if (epoch !== netSessionEpoch) return; // torn down during the TURN wait
+    if (epoch !== netSessionEpoch) { reject(netCancelled()); return; }
     if (typeof Peer === 'undefined') { reject(new Error('PeerJS library not loaded')); return; }
-    netRole = 'host';
 
-    let finish = (peer) => {
-      netPeer = peer;
-      netClearSignalRetry();
-      netKeepSignaling(peer);
-      netPeer.on('connection', (conn) => {
-        // Star topology: every incoming connection is wired as pending and
-        // earns a seat via its 'hello' (token → same seat on reconnect,
-        // fresh token → lobby seating rules). See wireHostConnection.
-        wireHostConnection(conn);
+    function openHost(id){
+      const peer = netPeer = netNewPeer(id); // teardown must own the peer while signaling still opens
+      let pending = true;
+      peer.on('close', () => {
+        if (!pending) return;
+        pending = false;
+        reject(epoch === netSessionEpoch ? new Error('Peer closed before opening') : netCancelled());
       });
-      resolve(netPeer.id);
-    };
-
-    let settled = false;
-    let peer = netNewPeer(desiredId);
-    peer.on('open', () => { if (settled) return; settled = true; finish(peer); });
-    peer.on('error', (err) => {
-      if (settled) return;
-      if (desiredId && err.type === 'unavailable-id') {
-        if (strict) {
-          // Destroy the half-made peer so its error/retry state can't
-          // linger, then let the caller decide (retry after a delay).
-          try { peer.destroy(); } catch (e) {}
-          reject(err);
-          return;
-        }
-        // The exact id we wanted isn't free yet — fall back to a fresh
-        // random one instead of failing hosting outright. Only the
-        // ORIGINAL guest's reconnect benefits from the exact id match; a
-        // brand-new guest just uses whatever link is shown regardless.
-        let fallback = netNewPeer();
-        fallback.on('open', () => { if (settled) return; settled = true; finish(fallback); });
-        fallback.on('error', (err2) => {
-          console.error('PeerJS host error (fallback):', err2);
-          reject(err2);
+      peer.on('open', () => {
+        if (!pending || epoch !== netSessionEpoch || netPeer !== peer) return;
+        pending = false;
+        netClearSignalRetry();
+        netKeepSignaling(peer);
+        peer.on('connection', conn => {
+          if (peer === netPeer) wireHostConnection(conn);
+          else conn.close();
         });
-        return;
-      }
-      console.error('PeerJS host error:', err);
-      reject(err);
-    });
+        resolve(peer.id);
+      });
+      peer.on('error', err => {
+        if (!pending) return;
+        pending = false;
+        peer.destroy();
+        if (epoch !== netSessionEpoch || netPeer !== peer) { reject(netCancelled()); return; }
+        if (id && !strict && err.type === 'unavailable-id') openHost();
+        else reject(err);
+      });
+    }
+    openHost(desiredId);
   }));
 }
 
@@ -713,14 +702,15 @@ function joinSession(hostPeerId){
   let epoch = netSessionEpoch;
   if (typeof Peer !== 'undefined') netRole = 'guest';
   return netTurnReady().then(() => new Promise((resolve, reject) => {
-    if (epoch !== netSessionEpoch) return; // torn down during the TURN wait
+    if (epoch !== netSessionEpoch) { reject(netCancelled()); return; }
     if (typeof Peer === 'undefined') { reject(new Error('PeerJS library not loaded')); return; }
     netRole = 'guest';
     // A reconnect attempt calls this again with a previous (now-dead) Peer
     // still sitting in netPeer — destroy it first so its signaling socket
     // doesn't linger, rather than just silently orphaning it.
-    if (netPeer) { try { netPeer.destroy(); } catch (e) {} }
-    netPeer = netNewPeer();
+    const previous = netPeer;
+    const peer = netPeer = netNewPeer();
+    if (previous) { try { previous.destroy(); } catch (e) {} }
     // The promise otherwise only settles on the DataConnection's 'open' or a
     // Peer-level 'error'. An ICE/connection failure where neither ever fires
     // (host id alive but the connection hangs) would leave attemptReconnect's
@@ -732,12 +722,21 @@ function joinSession(hostPeerId){
     // 15s: a relayed (TURN over TCP/TLS) route can take several seconds to open.
     let conn = null;
     const joinDeadline = setTimeout(() => {
+      if (epoch !== netSessionEpoch || peer !== netPeer) {
+        settle(reject, netCancelled());
+        return;
+      }
       let why = netIceWhy(conn);
       console.error('PeerJS join timed out:', why);
-      try { netPeer.destroy(); } catch (e) {}
       settle(reject, new Error('join timed out (' + why + ')'));
+      peer.destroy();
     }, 15000);
-    netPeer.on('open', () => {
+    peer.on('close', () => {
+      const cancelled = epoch !== netSessionEpoch || peer !== netPeer;
+      settle(reject, cancelled ? netCancelled() : new Error('Peer closed before joining'));
+    });
+    peer.on('open', () => {
+      if (settled || epoch !== netSessionEpoch || peer !== netPeer) return;
       if (conn) return; // re-'open' after a signaling reconnect: already connecting
       // serialization:'binary' (PeerJS's bundled BinaryPack/msgpack encoder)
       // — 'none' isn't a constructor this PeerJS build actually registers
@@ -747,11 +746,12 @@ function joinSession(hostPeerId){
       // not re-inflating it), so this is still nearly all of the deflate
       // win. Host's inbound `connection` listener just inherits whatever
       // mode the connecting peer — us — requested.
-      conn = netPeer.connect(hostPeerId, { reliable: true, serialization: 'binary' });
+      conn = peer.connect(hostPeerId, { reliable: true, serialization: 'binary' });
       wireGuestConnection(conn);
       conn.on('open', () => settle(resolve));
     });
-    netPeer.on('error', (err) => {
+    peer.on('error', (err) => {
+      if (settled || epoch !== netSessionEpoch || peer !== netPeer) return;
       console.error('PeerJS guest error:', err);
       settle(reject, err);
     });

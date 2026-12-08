@@ -11,7 +11,12 @@ const LEARN_LESSONS = [
   { id: 'learn-4', file: 'scenarios/learn/4-research.js', title: '研究科技', blurb: '研究科技，迈入封建时代' },
 ];
 
-function learnDone(){ try { return JSON.parse(localStorage.getItem('aoeLearnDone') || '[]'); } catch (e) { return []; } }
+function learnDone(){
+  try {
+    const saved = JSON.parse(localStorage.getItem('aoeLearnDone'));
+    return Array.isArray(saved) ? saved : [];
+  } catch (e) { return []; }
+}
 function markLearnDone(id){
   let d = learnDone();
   if (d.indexOf(id) < 0) d.push(id);
@@ -55,21 +60,20 @@ async function startLesson(id){
   let l = LEARN_LESSONS.find(x => x.id === id);
   if (!l) return;
   let spec;
-  try { spec = JSON.parse(JSON.stringify(await loadLessonScript(l))); } // (a fresh copy: startScenario resolves trigger names in place)
+  try { spec = await loadLessonScript(l); }
   catch (e) { console.error('[learn] load failed:', e); showMsg('教程加载失败'); return; }
   if (netRole) leaveMpSession();
   let speedSel = document.querySelector('input[name="gamespeed"]:checked');
   setGameSpeed(speedSel ? parseFloat(speedSel.value) : 2);
   applyAudioSettings();
   applyGameSettings();
-  scnView.lesson = l.id;
   loadScenario(Object.assign({ id: l.id }, spec)); // restartGame → startGame closes the menu
   if (typeof updateUI === 'function') updateUI();
   showMsg(l.title);
 }
 
 // ---- Instruction card ----
-const scnView = { lesson: null, key: '', logN: 0, camN: 0, collapsed: false, openUntil: 0, sent: new Set(), panFrom: {}, script: null };
+const scnView = { key: '', logN: 0, camN: 0, collapsed: false, openUntil: 0, sent: new Set(), panFrom: {}, script: null };
 
 // Control words differ by input: touch, the mobile skin's click-to-command
 // desktop, and classic's AoE2 left-select / right-command.
@@ -240,29 +244,32 @@ function scnUiMet(c, key){
 }
 
 // ---- End of a lesson ----
-function lessonActive(){ return !!(scnView.lesson && scenarioScript); }
+function lessonActive(){ return !!scenarioScript && LEARN_LESSONS.some(l => l.id === scenarioScript.id); }
 function scenarioEndLine(iWon){
   if (!scenarioScript) return null;
+  if (!lessonActive()) return iWon ? '场景目标已达成。' : '场景挑战失败。';
   return iWon ? '已完成课程：' + (scenarioScript.title || '') : '本课挑战失败，再试一次吧！';
 }
 // Shown under See Map on a lesson's end screen: the next lesson, or a retry.
 function scenarioEndButtonLabel(iWon){
   if (!lessonActive()) return null;
   if (!iWon) return '重试';
-  let i = LEARN_LESSONS.findIndex(l => l.id === scnView.lesson);
+  let i = LEARN_LESSONS.findIndex(l => l.id === scenarioScript.id);
   return i >= 0 && i + 1 < LEARN_LESSONS.length ? '下一课' : '完成';
 }
 function scenarioEndButton(){
-  let iWon = didIWin(), i = LEARN_LESSONS.findIndex(l => l.id === scnView.lesson);
-  if (!iWon) return startLesson(scnView.lesson);
+  if (!lessonActive()) return;
+  let iWon = didIWin(), i = LEARN_LESSONS.findIndex(l => l.id === scenarioScript.id);
+  if (!iWon) return startLesson(scenarioScript.id);
   if (i >= 0 && i + 1 < LEARN_LESSONS.length) return startLesson(LEARN_LESSONS[i + 1].id);
-  scnView.lesson = null;
-  toggleMenu(); showMenuPanel('learn');
+  // The result banner and the game-over menu can both invoke this button.
+  if (byId('tutorial').style.display !== 'flex') toggleMenu();
+  showMenuPanel('learn');
 }
 // gameLoop's one-shot game-over hook: record the lesson, offer the next step.
 function scenarioGameOver(iWon){
   if (!lessonActive()) return;
-  if (iWon) markLearnDone(scnView.lesson);
+  if (iWon) markLearnDone(scenarioScript.id);
   let b = byId('scn-end-btn'), label = scenarioEndButtonLabel(iWon);
   if (b && label) { b.innerHTML = menuIcon(iWon ? 'learn' : 'retry') + label; b.style.display = ''; }
 }

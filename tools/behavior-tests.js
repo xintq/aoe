@@ -39,7 +39,8 @@ function report(section, r){
 async function withPage(browser, port, entry, fn){
   const page = await browser.newPage();
   await page.addInitScript(() => { window.__noHills = true; });   // flat ground: the tests click at flat-map points
-  page.on('pageerror', e => console.log('[pageerror]', e.message));
+  const pageErrors = [];
+  page.on('pageerror', e => pageErrors.push(e.message));
   await page.goto(`http://127.0.0.1:${port}${entry}`, { waitUntil: 'load' });
   await page.waitForFunction(() => typeof update === 'function');
   await page.evaluate(() => {
@@ -48,6 +49,7 @@ async function withPage(browser, port, entry, fn){
   });
   const r = await fn(page);
   await page.close();
+  for (const error of pageErrors) r.fail.push('uncaught page error: ' + error);
   return r;
 }
 
@@ -80,13 +82,120 @@ async function withPage(browser, port, entry, fn){
       for (let y = 17; y <= 23; y++) blockers.push(createUnit('villager', 20, y, 0));
       update(); // stamp the stationary blockers into unitBlock
       const snap = { t: tick, state: lockstepCaptureState() };
+      const save = serializeGameForWire();
       const gridSnap = Int32Array.from(unitBlock); // correct grid for the snapshot world
       // Advance the world so the live grid diverges from the snapshot's.
       for (const b of blockers) b.x = 30;
       update(); // rebuilds unitBlock with the blockers now at x=30
       T.ok('setup: live grid diverged from snapshot', !eqGrid(unitBlock, gridSnap) && gridSnap.some(v => v !== 0));
+      setGameSpeed(4);
       lockstepRestore(snap);
       T.ok('rollback restore rebuilds unitBlock to match restored world', eqGrid(unitBlock, gridSnap));
+      T.ok('rollback across a speed change restores the snapshot timebase', GAME_SPEED === snap.state.speed);
+      entitiesById.get(blockers[0].id).x = 30;
+      rebuildBlockGrid();
+      applySavedGame(save);
+      T.ok('file load also rebuilds occupancy before the first restored command', eqGrid(unitBlock, gridSnap));
+      return T;
+    })),
+
+    'pending-orders-on-restore': () => withPage(browser, port, '/tools/sim.html', p => p.evaluate(() => {
+      const T = window.__T;
+      loadScenario({ map: 'small', seed: 1, numTeams: 2,
+        entities: [{ b: 'TC', x: 8, y: 8, team: 0 }, { b: 'TC', x: 42, y: 42, team: 1 }] });
+      gamePaused = true;
+      const tc = entities.find(e => e.team === 0 && e.btype === 'TC');
+      const rally = x => ({ kind: 'rally', bldgId: tc.id, tileX: x, tileY: 23 });
+      lockstepEpoch = 'original-match';
+      submitCommand(rally(20));
+      const save = serializeGameForWire(), resync = lockstepBuildResyncState();
+      const liveMap = map, liveQueue = commandQueue.get(tick + 1), checksum = simChecksum();
+      const incomplete = structuredClone(save);
+      incomplete.map.t.pop(); // a valid JSON document with an incomplete grid
+      const noVersion = { ...save }; delete noVersion.version;
+      const badUnit = { ...save, entities: [null] };
+      const badRoster = { ...save, resources: [] };
+      for (const [label, file] of [['missing save version', noVersion], ['truncated map', incomplete], ['incomplete entity', badUnit], ['missing player resources', badRoster]]) {
+        T.ok(label + ' rejected without replacing the live world or orders', loadGame(file) === false
+          && map === liveMap && commandQueue.get(tick + 1) === liveQueue && simChecksum() === checksum);
+      }
+      // Draw the game-over screen for a different match, then load the in-progress file from its menu.
+      gameOver = true;
+      byId('game-over-screen').style.display = '';
+      seeMap();
+      localMenuOpen = true;
+      T.ok('in-progress file is accepted', applySavedGame(save) === true);
+      T.ok('opening a file starts a separate command timeline', lockstepEpoch !== save.commandEpoch);
+      T.ok('file load closes the old menu and end-of-game view', !localMenuOpen && !window.seeMapMode && byId('game-over-screen').style.display === 'none');
+      submitCommand(rally(21));
+      T.ok('load keeps the unexecuted order and a second order at the same tick', commandQueue.get(tick + 1)?.length === 2);
+      update();
+      T.ok('newer order runs after the restored one', entitiesById.get(tc.id).rallyX === 21);
+      // A fresh tab with no command history must run the same pending order as the sender.
+      clearCommandQueue();
+      matchSeed = 42;
+      lockstepApplyResync(resync);
+      lockstepApplyResync(resync);
+      T.ok('the rejoining tab knows the original match seed', matchSeed === save.matchSeed);
+      T.ok('rejoin merges the host pending queue exactly once', commandQueue.get(tick + 1)?.length === 1);
+      update();
+      T.ok('the host order issued before rejoining executes', entitiesById.get(tc.id).rallyX === 20);
+      applySavedGame(structuredClone(save), { fromOpponentMirror: true });
+      T.ok('recovery from a live peer retains the command timeline', lockstepEpoch === save.commandEpoch);
+      return T;
+    })),
+
+    'lobby-concurrent-edits': () => withPage(browser, port, '/index.html', p => p.evaluate(() => {
+      const T = window.__T;
+      netRole = 'host';
+      seedHostLobby();
+      hostEnsureLobbySeat(1);
+      hostEnsureLobbySeat(2);
+      const guestCopy = structuredClone(lobbyState);
+      lobbySetTeam(2, 1);
+      lobbySetWith(2, 1);
+      const hostCopy = lobbyState;
+      netRole = 'guest';
+      window.__mpSession.mySeat = 2;
+      lobbyState = guestCopy; // the host's roster update is still in flight
+      const messages = [];
+      sendToHost = msg => messages.push(msg);
+      onLobbyReadyClicked();
+      lobbyEditName('新昵称');
+      netRole = 'host';
+      lobbyState = hostCopy;
+      for (const msg of messages) hostApplyLobbySeat(msg, {seat: 2});
+      const seat = lobbyState.seats[2];
+      T.ok('guest readiness and rename preserve the host team and shared town', seat.ready && seat.name === '新昵称' && seat.team === 1 && seat.with === 1);
+      return T;
+    })),
+
+    'cancel-host-handshake': () => withPage(browser, port, '/index.html', p => p.evaluate(async () => {
+      const T = window.__T, peers = [];
+      netTurnReady = () => Promise.resolve();
+      netNewPeer = () => {
+        const listeners = new Map();
+        const peer = {
+          id: 'room-' + (peers.length + 1), destroyed: false,
+          on(event, handler){ listeners.set(event, handler); },
+          emit(event){ listeners.get(event)?.(); },
+          destroy(){ this.destroyed = true; this.emit('close'); },
+        };
+        peers.push(peer);
+        return peer;
+      };
+      byId('host-game-btn').click();
+      await Promise.resolve();
+      byId('mp-cancel-btn').click();
+      byId('host-game-btn').click();
+      await Promise.resolve();
+      const [old, current] = peers;
+      current.emit('open');
+      old.emit('open'); // the old signaling callback arrives after the new room opens
+      await new Promise(resolve => setTimeout(resolve, 0));
+      T.ok('cancel closes the pending peer', old.destroyed);
+      T.ok('only the new room owns the connection and invite link',
+        netPeer === current && !current.destroyed && new URL(lobbyShareLink).searchParams.get('join') === current.id);
       return T;
     })),
 
@@ -345,6 +454,14 @@ async function withPage(browser, port, entry, fn){
       // a building founded later starts at the current age's ceiling
       const h2 = createBuilding('HOUSE', 26, 26, 0);
       T.ok('a house built IN Castle starts at 900', h2.maxHp === 900);
+      const scripted = createBuilding('HOUSE', 32, 24, 0);
+      scripted.maxHp = 220; scripted.hp = 110; // a scenario-authored health ceiling
+      setTeamAge(0, 0);
+      T.ok('changing age in the editor rescales existing buildings and preserves damage',
+        h.hp === 550 && h2.maxHp === 550 && b.maxHp === 1200 && b.hp === 600);
+      tc.research = {target:1, tick:researchDurationFor(0,1)-1};
+      updateBuildingResearch(tc);
+      T.ok('authored building HP survives both editing and researching an age', scripted.maxHp === 220 && scripted.hp === 110 && h.hp === 750);
       return T;
     })),
 
@@ -622,6 +739,27 @@ async function withPage(browser, port, entry, fn){
       return T;
     })),
 
+    'gate-replacement': (page) => withPage(browser, port, '/tools/sim.html', p => p.evaluate(() => {
+      const T = window.__T;
+      loadScenario({ map: 'small', seed: 8, numTeams: 2, controllers: ['human','human'], ages: [1,1],
+        entities: [{ b: 'GATE', x: 20, y: 20, w: 3, h: 1, team: 0 }, { b: 'WALL', x: 23, y: 20, team: 0 },
+          { b: 'GATE', x: 30, y: 30, w: 1, h: 3, team: 0 }, { b: 'SWALL', x: 30, y: 33, team: 0 },
+          { u: 'villager', x: 22, y: 24, team: 0 }] });
+      const villager = entities.find(e => e.utype === 'villager');
+      const place = (btype, tileX, tileY) => execCommand({ kind: 'build-placement', btype, tileX, tileY, unitIds: [villager.id] }, 0);
+      const adjacentWall = map[20][23].occupied;
+      place('GATE', 22, 20);
+      const rebuilt = entitiesById.get(map[20][20].occupied);
+      T.ok('rebuilding from an end tile keeps the whole doorway and the adjoining wall',
+        rebuilt && !rebuilt.complete && rebuilt.x === 20 && rebuilt.w === 3 &&
+        map[20][21].occupied === rebuilt.id && map[20][22].occupied === rebuilt.id && map[20][23].occupied === adjacentWall);
+      const oldGate = map[32][30].occupied, stoneWall = map[33][30].occupied;
+      place('SGATE', 30, 33);
+      T.ok('a new stone gate cannot use half of an adjacent wooden gate as its wall run',
+        map[32][30].occupied === oldGate && map[33][30].occupied === stoneWall);
+      return T;
+    })),
+
     // ---------------------------------------------- sheep donation (AoE2)
     // A sheep goes to another player's unit that reaches it first — an ALLY's
     // too (donating a sheep). Against an ally only the owner's own units guard
@@ -671,6 +809,25 @@ async function withPage(browser, port, entry, fn){
         T.ok(tag + 'the centre is open ground', clear);
         T.ok(tag + 'every player has its own colour', new Set(tcs.map(tc => teamColor(tc.team))).size === n);
       }
+      return T;
+    })),
+
+    'checksum-orders': (page) => withPage(browser, port, '/tools/sim.html', p => p.evaluate(() => {
+      const T = window.__T;
+      loadScenario({ map: 'small', entities: [{ u: 'villager', x: 20, y: 20, team: 0 }] });
+      const v = entities[0];
+      setUnitPath(v, [{ x: 21, y: 20 }]);
+      const east = simChecksum();
+      setUnitPath(v, [{ x: 20, y: 21 }]);
+      T.ok('equal-length routes with different destinations have different checksums', simChecksum() !== east);
+      v.task = 'chop'; v.gatherX = 25; v.gatherY = 25;
+      stashVillagerTask(v);
+      const originalJob = simChecksum();
+      v.savedTask.gatherX++;
+      T.ok('the villager\'s sheltered work destination participates before it returns to work', simChecksum() !== originalJob);
+      const treb = createUnit('trebuchet', 30, 30, 0);
+      treb.setup = TREB_SETUP;
+      T.ok('the coverage guard recognizes the already-hashed siege setup timer', !detEntityCoverageGaps().includes('setup'));
       return T;
     })),
 
@@ -964,6 +1121,127 @@ async function withPage(browser, port, entry, fn){
       camper.x = camper.fromX = camper.lastX = 40; camper.y = camper.fromY = camper.lastY = 40; camper.path = [];
       for (let i = 0; i < h1.buildTime + T30(1200) && !h1.complete; i++) update();
       T.ok('builder circles back and finishes the once-blocked site', h1.complete);
+      return T;
+    })),
+
+    'editor-scenario-roundtrip': () => withPage(browser, port, '/editor.html', p => p.evaluate(() => {
+      const T = window.__T;
+      const input = {
+        numTeams: 6, map: 'small', seed: 42, fog: true, alliances: [0,1,1,1,1,0],
+        controllers: ['human','human','human','human','human','ai:hard'], aloof: [5],
+        resources: [null,null,null,null,null,{wood:999}], names: ['北方'], colors: [2,1,0,3,4,5],
+        camera: {x: 15, y: 8}, terrain: [{t: 'GOLD', x: 10, y: 15, amount: 0}],
+        entities: [{u: 'villager', x: 12, y: 12, team: 0, tag: 'guide'}, {b: 'TC', x: 20, y: 20, team: 5, hp: 300}],
+        objectives: [{id: 'home', text: '回城'}], steps: [{do: [{goal: 'home'}, {say: '出发'}]}]
+      };
+      loadIntoEditor(input);
+      const spec = JSON.parse(JSON.stringify(editorBuildSpec()));
+      T.ok('authored dimensions and six seats survive compact export', MAP === 60 && spec.numTeams === 6 && spec.map === 'small');
+      T.ok('last seat keeps its controller and resources', spec.controllers[5] === 'ai:hard' && spec.resources[5].wood === 999);
+      T.ok('teams, fog and opening camera survive', spec.fog && spec.alliances[5] === 0 && spec.aloof[0] === 5 && spec.colors[0] === 2 && spec.names[0] === '北方' && spec.camera.x === 15);
+      loadIntoEditor(spec);
+      T.ok('depleted ore and authored building HP survive reload', map[15][10].res === 0 && entities.find(e => e.btype === 'TC').maxHp === 300);
+      T.ok('triggers retain the objects they address', scenarioObjects('#guide', 0).length === 1);
+      tick = SCENARIO_EVERY; updateScenario();
+      T.ok('exported steps still run and activate the objective', scenarioState.obj.home === 1 && scenarioState.log[0].text === '出发');
+      const idBeforePreview = nextId, rngBeforePreview = simRngState;
+      mouseX = W / 2; mouseY = H / 2 + topH;
+      for (const kind of ['militia', 'villager']) {
+        document.querySelector('[data-tool="unit:' + kind + '"]').click();
+        render();
+      }
+      T.ok('previewing units does not allocate simulation IDs or consume random draws', nextId === idBeforePreview && simRngState === rngBeforePreview);
+      const liveController = teamControllers[5], brain = AI_STATES[5];
+      document.querySelector('#ed-mode .play').click();
+      T.ok('Play resumes the loaded AI', teamControllers[5] === liveController && AI_STATES[5] === brain);
+      return T;
+    })),
+
+    'editor-upgrade-erase': () => withPage(browser, port, '/editor.html', p => p.evaluate(() => {
+      const T = window.__T;
+      loadIntoEditor({map: 'small', entities: [
+        {b:'PTOWER', x:24, y:24, team:0}, {u:'villager', x:23, y:24, team:0},
+        {b:'FARM', x:30, y:24, team:0}, {b:'GATE', x:24, y:30, w:3, h:1, team:0},
+        {u:'ram', x:18, y:24, team:0}, {u:'militia', x:17, y:24, team:0}
+      ]});
+      const tower = buildingAtTile(24,24), villager = entities.find(e => e.utype === 'villager');
+      const ram = entities.find(e => e.utype === 'ram'), rider = entities.find(e => e.utype === 'militia');
+      enterGarrison(villager, tower); enterGarrison(rider, ram);
+      const category = name => [...document.querySelectorAll('.ed-cats button')].find(b => b.textContent.includes(name)).click();
+      const click = (sx, sy) => {
+        C.dispatchEvent(new MouseEvent('mousedown', {button:0, clientX:sx, clientY:sy, bubbles:true}));
+        window.dispatchEvent(new MouseEvent('mouseup', {button:0, bubbles:true}));
+      };
+      const clickTile = (x, y) => {
+        const p = groundToScreen(x + 0.5, y + 0.5), pos = logicalToScreen(p.sx, p.sy);
+        click(pos.sx, pos.sy);
+      };
+      category('建筑');
+      document.querySelector('[data-tool="building:TOWER"]').click(); clickTile(24,24);
+      document.querySelector('[data-tool="building:SGATE"]').click(); clickTile(26,30);
+      T.ok('upgrading a tower and a gate in the editor replaces both wooden buildings', !entities.some(e => e.btype === 'PTOWER' || e.btype === 'GATE'));
+      const stone = buildingAtTile(24,30);
+      T.ok('the entire stone gate and the tower garrison survive the edit', stone?.btype === 'SGATE' && stone.w === 3 &&
+        buildingAtTile(24,24)?.garrison.includes(villager.id));
+      category('擦除');
+      const gap = groundToScreen(24.1, 30.75), gateEdge = logicalToScreen(gap.sx, gap.sy);
+      click(gateEdge.sx, gateEdge.sy);
+      T.ok('the eraser clears the whole gate when clicked beside its silhouette inside its footprint',
+        !entities.includes(stone) && !map[30][24].occupied && !map[30][26].occupied);
+      clickTile(24,24);
+      const anchor = unitAnchorLogical(ram), rp = logicalToScreen(anchor.x, anchor.y);
+      click(rp.sx, rp.sy - 4 * ZOOM);
+      T.ok('erasing a tower or ram releases its passengers', !villager.garrisonedIn && !rider.garrisonedIn && !entities.includes(ram));
+      clickTile(30,24);
+      T.ok('erasing a farm clears its food and the whole footprint',
+        map[24][30].res === 0 && map[24][30].t === TERRAIN.GRASS && !map[25][31].occupied && !entities.some(e => e.btype === 'FARM'));
+      return T;
+    })),
+
+    'editor-tech-stocks': () => withPage(browser, port, '/editor.html', p => p.evaluate(() => {
+      const T = window.__T;
+      loadIntoEditor({map:'small', entities:[{b:'HOUSE', x:24, y:24, team:0, hp:220}, {b:'FARM', x:30, y:24, team:0}]});
+      const house = buildingAtTile(24,24), farm = map[24][30];
+      house.hp = 110; farm.res = 70;
+      [...document.querySelectorAll('.ed-tabs button')].find(b => b.textContent === '玩家').click();
+      const toggle = name => [...document.querySelectorAll('.ed-techs button')].find(b => b.textContent.includes(name)).click();
+      toggle('锻造');
+      T.ok('changing a military technology keeps custom building HP and harvested food', house.maxHp === 220 && house.hp === 110 && farm.res === 70);
+      toggle('马轭');
+      T.ok('changing farm capacity preserves the remaining crop fraction', farm.res === 100);
+      toggle('马轭');
+      T.ok('removing the farm technology restores the original remaining stock', farm.res === 70);
+      return T;
+    })),
+
+    'scenario-target-lifecycle': () => withPage(browser, port, '/tools/sim.html', p => p.evaluate(() => {
+      const T = window.__T;
+      const spec = { map: 'small', numTeams: 3, entities: [{u:'militia', x:8, y:8, team:1, tag:'band'}],
+        steps: [{do:[{convert:'#band', from:1, to:2}, {attack:'#band', team:2, target:'#fallen'}, {say:'继续'}]}] };
+      loadScenario(spec);
+      tick = SCENARIO_EVERY; updateScenario();
+      T.ok('ownership passes to the specified nonzero team', scenarioObjects('#band', 2).length === 1);
+      T.ok('a missing attack target does not stop later effects', scenarioState.log[0].text === '继续');
+      const currentWorld = entities;
+      let rejected = false;
+      try { loadScenario({entities:[{u:'archre',x:10,y:12}]}); } catch (e) { rejected = true; }
+      T.ok('an unknown unit in an import leaves the existing match intact', rejected && entities === currentWorld && NUM_TEAMS === 3);
+      loadScenario({map: 'small'});
+      T.ok('omitting the seat count starts a two-player world after a larger one', NUM_TEAMS === 2 && resources.length === 2);
+      return T;
+    })),
+
+    'learn-save-identity': () => withPage(browser, port, '/index.html', p => p.evaluate(async () => {
+      const T = window.__T;
+      await startLesson('learn-2');
+      const save = JSON.parse(JSON.stringify(serializeGame()));
+      loadScenario({id: 'custom', steps: []});
+      T.ok('a custom scenario after a lesson is not recorded as that lesson', !lessonActive() && scenarioEndLine(true) === '场景目标已达成。');
+      await startLesson('learn-4');
+      loadGame(save);
+      T.ok('restoring the earlier lesson offers its own next lesson', lessonActive() && scenarioEndButtonLabel(true) === '下一课');
+      scenarioGameOver(true);
+      T.ok('completion is recorded against the restored lesson', learnDone().includes('learn-2') && !learnDone().includes('learn-4'));
       return T;
     })),
 

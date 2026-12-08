@@ -30,8 +30,9 @@ Object.keys(TERRAIN).forEach(k => { TERRAIN_NAME[TERRAIN[k]] = k; });
 // Current tool + selectors.
 let tool = { kind:'unit', key:'villager', team:0, stance:'aggressive' };
 let editSeed = 1;
-let controllers = ['human','human','human','human']; // per team, up to 4
-let teamDiff = ['hard','hard','hard','hard'];         // per-team AI difficulty, kept when toggling human↔AI
+let minExportTeams = 2; // preserve the seats of an imported world; trim unused seats on a new map
+let scenarioCamera = null;
+let teamDiff = []; // last difficulty chosen before switching a player back to human
 let saveDetail = 'full';  // 'full' = lossless v3 snapshot (serializeGame); 'compact' = scenario spec
 let running = false;      // true while the sim is unpaused (Play)
 // Lossless snapshot (serializeGame, deep-cloned) captured at each edit→Play
@@ -48,7 +49,7 @@ let minimapOn = true;     // (the game's own minimap, in its HUD place)
 function silent(fn){
   let s = window.showMsg;
   window.showMsg = function(){};
-  try { fn(); } finally { window.showMsg = s; }
+  try { return fn(); } finally { window.showMsg = s; }
 }
 
 // ---- world coord -> screen pixel (matches render()'s post-restore space).
@@ -210,7 +211,7 @@ function buildPalette(){
   const tabs = el('div', 'ed-tabs'); [['place', '放置'], ['players', '玩家'], ['map', '地图']].forEach(([k, t]) => { const b = el('button', edTab === k ? 'on' : '', t); b.onclick = () => { edTab = k; rebuildPalette(); }; tabs.appendChild(b); });
   p.appendChild(tabs);
   const body = el('div', 'ed-body'); p.appendChild(body);
-  const nTeams = Math.max(2, NUM_TEAMS);
+  const nTeams = NUM_TEAMS;
   if (tool.team >= nTeams) { tool.team = 0; myTeam = 0; }   // (after loading a game with fewer teams)
   const teamChips = () => { const r = el('div', 'ed-teams'); for (let t = 0; t < nTeams; t++) { const i = el('i', t === tool.team ? 'on' : ''); i.style.background = teamColor(t); i.title = '玩家 ' + (t + 1);
     i.onclick = () => { tool.team = t; myTeam = t; rebuildPalette(); }; r.appendChild(i); } return r; };
@@ -256,12 +257,16 @@ function buildPlaceTab(body, teamChips){
 function buildPlayersTab(body, teamChips){
   body.appendChild(el('h3', null, '玩家')); body.appendChild(teamChips());
   const et = tool.team;
-  const applyController = () => { controllers[et] = (controllers[et] === 'human') ? 'human' : ('ai:' + teamDiff[et]);
-    if (typeof teamControllers !== 'undefined' && teamControllers) { teamControllers[et] = parseController(controllers[et]); if (typeof resetAIStates === 'function') resetAIStates(); } };
-  const isAI = controllers[et] !== 'human';
+  const controller = teamControllers[et], isAI = controller.type === 'ai';
   body.appendChild(el('div', 'ed-sub', '玩家 ' + (et + 1)));
-  body.appendChild(selectRow('控制方', ['human', 'ai'], isAI ? 'ai' : 'human', v => { controllers[et] = v === 'ai' ? 'ai:' + teamDiff[et] : 'human'; applyController(); rebuildPalette(); }, v => v === 'ai' ? '电脑' : '玩家'));
-  if (isAI) body.appendChild(selectRow('难度', ['easy', 'standard', 'hard'], teamDiff[et], v => { teamDiff[et] = v; controllers[et] = 'ai:' + v; applyController(); }, v => AI_LEVELS[v].name));
+  body.appendChild(selectRow('控制方', ['human', 'ai'], controller.type, v => {
+    if (isAI) teamDiff[et] = controller.difficulty;
+    teamControllers[et] = v === 'ai' ? { type: 'ai', difficulty: teamDiff[et] || 'hard' } : { type: 'human' };
+    AI_STATES[et] = freshAIState(et);
+    rebuildPalette();
+  }, v => v === 'ai' ? '电脑' : '玩家'));
+  if (isAI) body.appendChild(selectRow('难度', ['easy', 'standard', 'hard'], controller.difficulty || 'standard',
+    v => { controller.difficulty = v; }, v => AI_LEVELS[v].name));
   body.appendChild(selectRow('时代', AGES.map((_, i) => i), teamAge?.[et] ?? 0,
     v => setTeamAge(et, Number(v)), i => AGES[i].name));
   body.appendChild(el('div', 'ed-sub', '资源储备'));
@@ -270,18 +275,22 @@ function buildPlayersTab(body, teamChips){
     inp.onchange = () => { if (resources && resources[et]) resources[et][k] = Math.max(0, inp.value | 0); }; l.appendChild(inp); res.appendChild(l); });
   body.appendChild(res);
   // starting techs, by age (a Castle tech brings its Feudal prerequisite; dropping a prerequisite drops what needs it)
-  const setTeamTech = (key, on) => { if (typeof teamTechs === 'undefined' || !teamTechs) return; const bit = 1 << UPGRADE_BITS[key];
-    if (on) { teamTechs[et] |= bit; const pre = TECH_PREREQ[key]; if (pre) teamTechs[et] |= (1 << UPGRADE_BITS[pre]); }
-    else { teamTechs[et] &= ~bit; Object.entries(TECH_PREREQ).forEach(([dep, pre]) => { if (pre === key) teamTechs[et] &= ~(1 << UPGRADE_BITS[dep]); }); }
-    rederiveTeamStats(et); rebuildPalette(); };
+  const setTeamTech = (key, on) => {
+    let mask = teamTechs[et], bit = 1 << UPGRADE_BITS[key];
+    if (on) { mask |= bit; const pre = TECH_PREREQ[key]; if (pre) mask |= 1 << UPGRADE_BITS[pre]; }
+    else { mask &= ~bit; Object.entries(TECH_PREREQ).forEach(([dep, pre]) => { if (pre === key) mask &= ~(1 << UPGRADE_BITS[dep]); }); }
+    setEditorTechs(et, mask); rebuildPalette();
+  };
   body.appendChild(el('h3', null, '科技'));
   [1, 2].forEach(age => { body.appendChild(el('div', 'ed-sub', AGES[age].name)); const g = el('div', 'ed-techs');
     Object.keys(UPGRADES).filter(k => UPGRADES[k].age === age).forEach(k => { const on = !!(teamTechs && (teamTechs[et] & (1 << UPGRADE_BITS[k])));
       const b = el('button', 'ed-chip' + (on ? ' sel' : ''), (on ? '✓ ' : '') + UPGRADES[k].name); b.title = UPGRADES[k].name + ' — ' + UPGRADES[k].desc; b.onclick = () => setTeamTech(k, !on); g.appendChild(b); });
     body.appendChild(g); });
   const all = el('div', 'ed-line'); all.style.marginTop = '8px';
-  [['全部解锁', () => { if (teamTechs) { Object.keys(UPGRADES).forEach(k => teamTechs[et] |= (1 << UPGRADE_BITS[k])); rederiveTeamStats(et); rebuildPalette(); } }],
-   ['全部清除', () => { if (teamTechs) { teamTechs[et] = 0; rederiveTeamStats(et); rebuildPalette(); } }]].forEach(([t, fn]) => { const b = el('button', 'ed-b', t); b.style.flex = '1'; b.onclick = fn; all.appendChild(b); });
+  [['全部解锁', techMask(Object.keys(UPGRADES))], ['全部清除', 0]].forEach(([title, mask]) => {
+    const b = el('button', 'ed-b', title); b.style.flex = '1';
+    b.onclick = () => { setEditorTechs(et, mask); rebuildPalette(); }; all.appendChild(b);
+  });
   body.appendChild(all);
 }
 function buildMapTab(body){
@@ -349,18 +358,12 @@ function syncPlacing(){
   if (typeof syncGameInput === 'function') window.__editorGameInput = running || tool.kind === 'select';
 }
 
-// A detached, fully-formed unit used only to preview a placement (the engine
-// has no unit "ghost" like it does for buildings). We build it with the real
-// createUnit() — so every field drawUnit() reads is present — then pull it
-// straight back out of the world so the sim never sees it. Cached per
-// utype+team; rebuilt when the tool changes.
+// Previewing a unit must not consume the next entity ID or advance the simulation RNG.
 let ghostUnit = null, ghostKey = '';
 function unitGhost(){
   let key = tool.key + ':' + tool.team;
   if (ghostKey !== key){
-    let u = createUnit(tool.key, 0, 0, tool.team);
-    let idx = entities.indexOf(u); if (idx >= 0) entities.splice(idx, 1);
-    if (u) entitiesById.delete(u.id);
+    let u = makeUnit(tool.key, 0, 0, tool.team, -1, false);
     if (u && tool.stance && typeof isSoldierUnit === 'function' && isSoldierUnit(u)) u.stance = tool.stance;
     ghostUnit = u; ghostKey = key;
   }
@@ -371,13 +374,20 @@ function unitGhost(){
 function enterEditor(sizeKey){
   sizeKey = sizeKey || (MAP_SIZE_KEYS.find(k => MAP_SIZES[k] === MAP) || 'medium');
   running = false; window.__editorPlaying = false; playCheckpoint = null;
-  NUM_TEAMS = 4;                      // author for up to 4 teams; export trims
-  window.__scenarioMode = true;       // genMap()/init() skip default placement
-  window.fogDisabled = true;          // whole authored map visible; combat engages
+  const oldControllers = byId('editor-panel') ? teamControllers : null;
+  NUM_TEAMS = oldControllers ? oldControllers.length : 4;
+  minExportTeams = Math.min(2, NUM_TEAMS);
+  scenarioCamera = null;
+  tool.team = Math.min(tool.team, NUM_TEAMS - 1);
+  myTeam = tool.team;
+  window.__scenarioMode = true;
+  window.fogDisabled = true;
   window.__pendingMatchSeed = editSeed >>> 0;
-  setMapSize(sizeKey);
-  silent(() => restartGame('standard')); // full reset -> blank grass world; hides menu (no toast)
-  window.__scenarioMode = false;      // mirror scenario.js (only genMap/init read it)
+  try {
+    setMapSize(sizeKey);
+    silent(() => restartGame('standard'));
+  } finally { window.__scenarioMode = false; }
+  teamControllers = oldControllers || Array.from({ length: NUM_TEAMS }, () => ({ type: 'human' }));
   // FFA: every team its own side. restartGame() sets 2v2 alliances for
   // NUM_TEAMS===4, which would make teams 0+1 (and 2+3) refuse to fight — not
   // what "place two sides and watch them battle" means in an editor.
@@ -403,6 +413,7 @@ function applyTool(tx, ty){
     let ty2 = TERRAIN[tool.key];
     let res = (typeof SCENARIO_RES_DEFAULT !== 'undefined' && SCENARIO_RES_DEFAULT[tool.key] != null)
       ? SCENARIO_RES_DEFAULT[tool.key] : 0;
+    if (map[ty][tx].occupied != null) return; // the building owns its whole footprint, including its underlying terrain
     map[ty][tx] = { t: ty2, res, occupied: null };
     if (typeof markMapDirty === 'function') markMapDirty(tx, ty);
     if (typeof passabilityChanged === 'function') passabilityChanged();
@@ -433,6 +444,16 @@ function editorPlace(btype, tx, ty){
   // The ghost uses the same check (drawGhost passes window.__editorMode), so
   // what the green/red preview shows is exactly what places.
   if (typeof canPlace === 'function' && !canPlace(btype, tx, ty, tool.team, true, true)) return null;
+  const piece = stoneCounterpartAt(tx, ty, btype, tool.team);
+  if (piece) {
+    setStoneBuildingType(piece);
+    piece.complete = true;
+    piece.buildProgress = piece.buildTime;
+    piece.hp = piece.maxHp;
+    piece.salvage = undefined;
+    stampBuildingFootprint(piece);
+    return piece;
+  }
   let plan = resolveBuildingPlacement(btype, tx, ty, tool.team);
   return commitBuildingPlacement(btype, plan, tool.team, true);
 }
@@ -458,18 +479,14 @@ function unitAtTile(tx, ty){
 
 function eraseAt(tx, ty){
   // Reuse the game's cursor hit-tests (they live in input.js, loaded here).
-  let hit = getUnitUnderCursor(mouseX, mouseY) || getBuildingUnderCursor(mouseX, mouseY);
+  let hit = getUnitUnderCursor(mouseX, mouseY) || getBuildingUnderCursor(mouseX, mouseY) || buildingAtTile(tx, ty);
   if (hit){
+    hit.hp = 0; // A removed shelter must release its occupants even when all adjacent tiles are blocked.
+    if (hit.garrison?.length) ejectGarrison(hit);
     let idx = entities.indexOf(hit);
     if (idx >= 0) entities.splice(idx, 1);
     entitiesById.delete(hit.id);
-    if (hit.type === 'building'){
-      for (let dy = 0; dy < hit.h; dy++) for (let dx = 0; dx < hit.w; dx++){
-        let mx = hit.x + dx, my = hit.y + dy;
-        if (my < MAP && mx < MAP && map[my][mx] && map[my][mx].occupied === hit.id) map[my][mx].occupied = null;
-      }
-      if (typeof passabilityChanged === 'function') passabilityChanged();
-    }
+    if (hit.type === 'building') clearBuildingFootprint(hit);
     if (typeof refreshPopulationCounts === 'function') refreshPopulationCounts();
     return;
   }
@@ -487,9 +504,6 @@ function togglePlay(){
     // reflects whatever you last set up, including mid-game edits made while
     // paused. serializeGame() returns live references, hence the clone.
     if (typeof serializeGame === 'function') playCheckpoint = JSON.parse(JSON.stringify(serializeGame()));
-    // Wire controllers so AI teams act; soldiers of any team auto-engage.
-    teamControllers = controllers.slice(0, NUM_TEAMS).map(parseController);
-    if (typeof resetAIStates === 'function') resetAIStates();
     if (typeof refreshPopulationCounts === 'function') refreshPopulationCounts();
     // Enter PLAYER MODE: the game's own select/command input takes over (see
     // the __editorPlaying guards in input.js) so you can select units and
@@ -507,13 +521,6 @@ function togglePlay(){
     gamePaused = true;
   }
   updatePlayBtn();
-}
-function parseController(c){
-  if (typeof c === 'string' && c.indexOf('ai') === 0){
-    let d = c.split(':')[1];
-    return { type:'ai', difficulty: (typeof AI_LEVELS !== 'undefined' && AI_LEVELS[d]) ? d : 'standard' };
-  }
-  return { type:'human' };
 }
 // the panel shows the mode; Play tucks the panel away (it is the game then), Edit brings it back
 function updatePlayBtn(){
@@ -533,8 +540,7 @@ function restoreCheckpoint(){
   let nt = playCheckpoint.numTeams || NUM_TEAMS;
   if (myTeam >= nt) myTeam = 0;
   if (tool.team >= nt) tool.team = 0;
-  silent(() => applySavedGame(JSON.parse(JSON.stringify(playCheckpoint))));
-  window.fogDisabled = true;
+  if (!silent(() => applySavedGame(JSON.parse(JSON.stringify(playCheckpoint))))) return false;
   running = false; window.__editorPlaying = false; gameStarted = true; gamePaused = true;
   selected.length = 0; syncPlacing();
   camX = cx; camY = cy; ZOOM = z;
@@ -558,47 +564,61 @@ function buildSpec(){
     let c = map[y][x];
     if (!c || c.t === TERRAIN.GRASS) continue;
     let o = { t: TERRAIN_NAME[c.t], x, y };
-    if (c.res) o.amount = c.res;
+    if (c.res !== SCENARIO_RES_DEFAULT[o.t]) o.amount = c.res;
     terrain.push(o);
   }
-  let ents = [], maxTeam = 1;
+  const tags = new Map();
+  for (const [tag, ids] of Object.entries(scenarioState?.tags || {})) {
+    for (const id of ids) tags.set(id, tag);
+  }
+  let ents = [], maxTeam = minExportTeams - 1;
   entities.forEach(e => {
-    if (e.team != null && e.team > maxTeam && e.team < 4) maxTeam = e.team;
+    if (isPlayerTeam(e.team) && e.team > maxTeam) maxTeam = e.team;
     if (e.type === 'building') {
       let o = { b: e.btype, x: Math.round(e.x), y: Math.round(e.y), team: e.team };
       let def = BLDGS[e.btype];
       // Preserve a non-default footprint (gates sized by gateFootprint) so it
       // round-trips — loadScenario passes w/h back to createBuilding.
       if (def && (e.w !== def.w || e.h !== def.h)) { o.w = e.w; o.h = e.h; }
+      if (e.maxHp !== buildingMaxHpFor(e.team, e.btype)) o.hp = e.maxHp;
+      if (tags.has(e.id)) o.tag = tags.get(e.id);
       ents.push(o);
     }
     else if (e.type === 'unit') {
       let o = { u: e.utype, x: Math.round(e.x), y: Math.round(e.y), team: e.team };
       if (e.stance) o.stance = e.stance;
+      if (tags.has(e.id)) o.tag = tags.get(e.id);
       ents.push(o);
     }
   });
   // A team configured (age/techs/non-default controller) but with no placed
   // entities still counts — deriving numTeams from entities alone silently
   // dropped its per-team state from the spec.
-  for (let t = maxTeam + 1; t < 4; t++){
-    let hasTech = (typeof teamTechs !== 'undefined' && teamTechs && teamTechs[t]);
-    let hasAge = (typeof teamAge !== 'undefined' && teamAge && teamAge[t]);
-    if (hasTech || hasAge || (controllers[t] && controllers[t] !== 'human')) maxTeam = t;
+  const defaults = freshTeamResources()[0];
+  const changedResources = r => Object.keys(defaults).some(k => (r[k] ?? 0) !== defaults[k]);
+  for (let t = maxTeam + 1; t < NUM_TEAMS; t++){
+    if (teamTechs[t] || teamAge[t] || teamControllers[t].type !== 'human' || changedResources(resources[t])) maxTeam = t;
   }
-  let numTeams = Math.max(2, maxTeam + 1);
+  const numTeams = maxTeam + 1;
   let spec = {
     map: MAP_SIZE_KEYS.find(k => MAP_SIZES[k] === MAP) || MAP,
     seed: editSeed >>> 0,
     numTeams,
-    controllers: controllers.slice(0, numTeams),
+    controllers: teamControllers.slice(0, numTeams).map(c => c.type === 'ai' ? 'ai:' + (c.difficulty || 'standard') : 'human'),
+    alliances: teamAlliance.slice(0, numTeams),
     terrain,
     entities: ents,
   };
+  if (!window.fogDisabled) spec.fog = true;
+  if (scenarioCamera) spec.camera = { ...scenarioCamera };
+  if (teamNames.some(Boolean)) spec.names = teamNames.slice(0, numTeams);
+  if (teamColorMap.some((v, i) => v !== i)) spec.colors = teamColorMap.slice(0, numTeams);
+  const aloof = teamControllers.flatMap((c, i) => c.aloof ? [i] : []);
+  if (aloof.length) spec.aloof = aloof;
+  if (scenarioScript) Object.assign(spec, scenarioScript); // compiled steps are valid triggers on a fresh playthrough
   // Per-team AGE + RESOURCES from LIVE state — only when non-default, to keep a
   // compact scenario compact. loadScenario applies these (js/scenario.js).
   let ages = [], anyAge = false, res = [], anyRes = false;
-  let dflt = (typeof freshTeamResources === 'function') ? freshTeamResources()[0] : { food:200, wood:200, gold:100, stone:200 };
   for (let t = 0; t < numTeams; t++){
     let a = (typeof teamAge !== 'undefined' && teamAge && teamAge[t]) || 0;
     ages.push(a); if (a) anyAge = true;
@@ -607,7 +627,7 @@ function buildSpec(){
       let o = { food: r.food|0, wood: r.wood|0, gold: r.gold|0, stone: r.stone|0 };
       if (r.prepaidFarms) o.prepaidFarms = r.prepaidFarms|0;
       res.push(o);
-      if (o.food !== dflt.food || o.wood !== dflt.wood || o.gold !== dflt.gold || o.stone !== dflt.stone || o.prepaidFarms) anyRes = true;
+      if (changedResources(o)) anyRes = true;
     } else res.push(null);
   }
   if (anyAge) spec.ages = ages;
@@ -622,26 +642,23 @@ function buildSpec(){
   return spec;
 }
 
-// Editor tech toggles must be REVERSIBLE, so instead of applyTech's one-time
-// +N sweeps this re-derives every spawn-time stat snapshot from the base
-// tables + the CURRENT teamTechs mask — applyUnitTechStats (entities.js, the
-// same derivation createUnit runs) for units, buildingMaxHpFor + farmFoodFor
-// for buildings. Armor, gather rates and market fees are live hasUpgrade
-// reads: nothing to re-derive for them.
-function rederiveTeamStats(t){
+// Editor techs can also be removed. Recompute unit stats and preserve the health and crop fractions.
+function setEditorTechs(t, mask){
+  if (teamTechs[t] === mask) return;
+  const hpBefore = teamBuildingHpLimits(t), foodBefore = farmFoodFor(t);
+  teamTechs[t] = mask;
+  rescaleTeamBuildingHp(t, hpBefore);
+  const foodAfter = farmFoodFor(t);
   entities.forEach(e => {
     if (e.team !== t || e.hp <= 0) return;
     if (e.type === 'unit'){
       if (UNITS[e.utype]) applyUnitTechStats(e);
-    } else if (e.type === 'building' && typeof buildingMaxHpFor === 'function'){
-      let newMax = buildingMaxHpFor(t, e.btype);
-      if (!e.complete) e.maxHp = newMax; // foundation hp IS build progress, not damage — leave it
-      else if (e.hp === e.maxHp) { e.hp = newMax; e.maxHp = newMax; } // undamaged: exact, no rounding drift
-      else { let f = e.hp / e.maxHp; e.maxHp = newMax; e.hp = Math.round(newMax * f); }
-      // Farm food is a spawn-time snapshot too (farmFoodFor at creation);
-      // authored farms start full, so standing crop follows the toggle.
-      if (e.btype === 'FARM' && e.complete && !e.exhausted && map[e.y] && map[e.y][e.x])
-        map[e.y][e.x].res = farmFoodFor(t);
+    } else if (e.btype === 'FARM' && !e.exhausted && foodAfter !== foodBefore) {
+      const tile = map[e.y][e.x];
+      if (tile.res > 0) {
+        tile.res = Math.max(1, Math.round(tile.res * foodAfter / foodBefore));
+        markMapDirty(e.x, e.y);
+      }
     }
   });
 }
@@ -684,46 +701,37 @@ function loadScenarioFile(){
     if (!f) return;
     let r = new FileReader();
     r.onload = () => {
-      let data;
-      try { data = JSON.parse(r.result); }
-      catch (e) { if (window.showMsg) showMsg('无法读取存档或场景，请检查 JSON 文件格式'); console.error('[editor] load failed:', e); return; }
-      loadIntoEditor(data);
+      try { loadIntoEditor(JSON.parse(r.result)); }
+      catch (e) { showMsg('无法读取存档或场景，请检查文件内容'); console.error('[editor] load failed:', e); }
     };
     r.readAsText(f);
   };
   inp.click();
 }
 
-// Mirror the live sim's per-team controllers back into the editor's authoring
-// array (used by buildSpec + Play), e.g. after loading a full save.
-function syncControllersFromLive(){
-  for (let t = 0; t < controllers.length; t++){
-    let c = (typeof teamControllers !== 'undefined' && teamControllers) ? teamControllers[t] : null;
-    if (c && c.type === 'ai'){ teamDiff[t] = c.difficulty || 'standard'; controllers[t] = 'ai:' + teamDiff[t]; }
-    else controllers[t] = 'human';
-  }
-}
-
 // The editor's single Load entry — accepts EITHER detail level (the unification):
 //   - a full v4 snapshot (carries a `version` stamp) → applySavedGame, then
 //     drop back into EDIT mode so you can tweak the loaded game and re-save;
 //   - a compact scenario spec (no version) → loadEditorScenario (constructive,
-//     forces 4 teams).
+//     starts with the authored teams).
 // Mirrors the game's loadGame() routing (version stamp, NOT map shape — the
 // v4 map is a compact object) so the editor and the game read the same files.
 function loadIntoEditor(data){
-  data = data || {};
+  if (!data || typeof data !== 'object' || Array.isArray(data)) { showMsg('无法识别此存档的格式'); return false; }
   if (data.version != null){
     // Clamp the selected team to the incoming save's team count BEFORE
     // applySavedGame — it runs updateUI, which reads resources[myTeam]; a stale
     // myTeam/tool.team (e.g. 3, from the picker) past the loaded numTeams would
     // crash there before rebuildPalette's clamp could fix it.
     let nt = data.numTeams || 2;
+    const previousTeam = myTeam;
     if (myTeam >= nt) myTeam = 0;
-    if (tool.team >= nt) tool.team = 0;
-    silent(() => applySavedGame(data)); // exact restore: entities + resources/age/controllers/rng
+    if (!applySavedGame(data)) { myTeam = previousTeam; return false; }
+    tool.team = myTeam;
+    minExportTeams = NUM_TEAMS;
+    scenarioCamera = fromIso(camX, camY);
+    teamDiff = [];
     if (typeof matchSeed !== 'undefined') editSeed = matchSeed >>> 0;
-    syncControllersFromLive();
     running = false; window.__editorPlaying = false; gameStarted = true; gamePaused = true;
     playCheckpoint = null; selected.length = 0;
     syncPlacing(); updatePlayBtn(); rebuildPalette();
@@ -733,21 +741,17 @@ function loadIntoEditor(data){
   }
 }
 
-// Build the loaded scenario's world, then re-establish EDIT state (paused, FFA,
-// 4 teams so the palette works) and sync the palette selectors (seed,
-// controllers, map size) to what was loaded. Forces numTeams:4 up front so
-// every per-team sim array is sized for editing (same reason as resetToAuthored).
+// Edit the same world that the game's scenario loader would start.
 function loadEditorScenario(spec){
-  spec = spec || {};
-  editSeed = (spec.seed != null ? spec.seed : 1) >>> 0;
-  controllers = ['human', 'human', 'human', 'human'];
-  if (Array.isArray(spec.controllers)) spec.controllers.forEach((c, i) => {
-    if (i < 4){ controllers[i] = c; let d = String(c).split(':')[1]; if (d) teamDiff[i] = d; }
-  });
-  silent(() => loadScenario(Object.assign({}, spec, { numTeams: 4 }))); // centers camera on the authored content
-  window.fogDisabled = true;
-  if (typeof resetTeamAlliance === 'function') resetTeamAlliance();
-  if (typeof resetTeamColorMap === 'function') resetTeamColorMap();
+  const previousTeam = myTeam;
+  if (myTeam >= (spec.numTeams ?? 2)) myTeam = 0;
+  try { silent(() => loadScenario(spec)); }
+  catch (err) { myTeam = previousTeam; throw err; }
+  tool.team = myTeam;
+  editSeed = matchSeed;
+  minExportTeams = NUM_TEAMS;
+  scenarioCamera = spec.camera ? { ...spec.camera } : null;
+  teamDiff = [];
   running = false; window.__editorPlaying = false; gameStarted = true; gamePaused = true;
   playCheckpoint = null; selected.length = 0;
   syncPlacing();
@@ -860,7 +864,7 @@ function bindInput(){
   const is3D = t => t && t.tagName === 'CANVAS' && t.hasAttribute && t.hasAttribute('data-engine');
   let ed3D = false;
   const at3D = (e, fn) => { const p = window.__povPickAt && window.__povPickAt(e.clientX, e.clientY); if (!p) return; mouseX = e.clientX; mouseY = e.clientY;
-    window.__pick3D = p; try { fn(); } finally { window.__pick3D = null; } };
+    window.__pick3D = p; try { return fn(); } finally { window.__pick3D = null; } };
   window.addEventListener('pointerdown', e => {
     if (!is3D(e.target) || window.__editorGameInput || e.button !== 0) return;
     e.stopImmediatePropagation(); e.preventDefault(); ed3D = true;

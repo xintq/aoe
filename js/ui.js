@@ -562,6 +562,8 @@ function updateUI(){
     window.lastSelListKey = currentSelListKey;
   }
   
+  // Both HUD cache keys need this: a villager's open build menu changes when the last TC falls or a new foundation lands.
+  const offerTownCenter = selected[0]?.utype === 'villager' && selected[0].team === myTeam && !teamHasTC(myTeam);
   // Selected detail key
   let currentSelectionDetails = '';
   if (selected.length > 0) {
@@ -575,9 +577,9 @@ function updateUI(){
     // Gate lock state, so the Lock/Unlock button label flips the instant the
     // toggle lands (the button is derived from selected gates' .locked).
     if (e.type === 'building' && isGateBtype(e.btype)) currentSelectionDetails += ':gl' + selected.filter(s => s.locked).length;
-    // Auto Scout state, so the toggle button label flips the instant it lands.
-    if (e.utype === 'villager') currentSelectionDetails += ':tc' + (teamHasTC(myTeam) ? 1 : 0);   // (the build menu offers a Town Center with none standing)
+    if (e.utype === 'villager') currentSelectionDetails += ':tc' + Number(offerTownCenter);
     if (e.utype === 'dragon' && e.rideLeft !== undefined) currentSelectionDetails += ':ride' + dragonRideSeconds(e);
+    // Auto Scout state, so the toggle button label flips the instant it lands.
     if (e.type === 'unit' && e.utype === 'scout') currentSelectionDetails += ':as' + selected.filter(s => s.order && s.order.kind === 'scout').length;
     // Stance, so the highlighted stance button moves the instant a set-stance
     // command lands. This is the COARSE gate (updateUI early-returns unless
@@ -810,7 +812,7 @@ function updateUI(){
 
   let act=byId('actions');
   let selKey=currentSelListKey+':'+placing+':'+(window.currentVillagerMenu||'main')+':'+currentIdleCount+':'+!!window.settingRally+':'+!!window.settingGuard
-    +':u'+(undoNow?1:0)
+    +':u'+(undoNow?1:0)+':tc'+Number(offerTownCenter)
     +':'+myBellActive()+':'+(selected[0]&&selected[0].garrison?selected[0].garrison.length:0)
     +':garr'+(window.settingGarrison||0)
     // age + research flip which buttons EXIST (locked ones are hidden, wall/
@@ -1622,7 +1624,7 @@ function updateUI(){
           {type:'MCAMP',key:'T'},
           {type:'MARKET',key:'Y'}, // Feudal-gated; hidden until then by the filter below
           {type:'TC',key:'U'}
-        ].filter(bi=>isUnlocked(myTeam,bi.type)&&(bi.type!=='TC'||!teamHasTC(myTeam))); // future-proofed via AGE_REQ
+        ].filter(bi=>isUnlocked(myTeam,bi.type)&&(bi.type!=='TC'||offerTownCenter)); // future-proofed via AGE_REQ
         builds.forEach(bi=>{
           let btn=document.createElement('div');btn.className='act-btn';
           btn.dataset.tipType='building';
@@ -2091,7 +2093,7 @@ window.updateBottomHeight = function() {
     // Use the GLOBAL dpr (js/core.js) — it caps at 2x on mobile for render
     // cost; a raw devicePixelRatio here silently undid that cap on every
     // resize/rotate (this function runs at load too).
-    let needW = W * dpr, needH = window.innerHeight * dpr;
+    const needW = Math.floor(W * dpr), needH = Math.floor(window.innerHeight * dpr);
     // ONLY touch the backing store when the pixel size actually changed:
     // assigning C.width/C.height CLEARS the canvas and resets the transform.
     // iOS Safari fires a stream of `resize` events (often with identical

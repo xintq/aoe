@@ -110,13 +110,17 @@ function requestDeleteOwned(ownIds){
   submitCommand({ kind: 'delete-units', unitIds: ownIds });
 }
 
+function mapInputBlocked(){
+  return !gameStarted || localMenuOpen || disconnectedPause || manualPause || waitingHold;
+}
+
 document.addEventListener('keydown',e=>{
   if(window.__editorMode && !window.__editorGameInput)return; // scenario editor supplies its own keys (but in Play, or with its Select tool)
+  if(mapInputBlocked() || e.isComposing || e.keyCode === 229 || e.target.closest?.('input, textarea, select, [contenteditable="true"]'))return;
   // While reviewing the finished map (See Map), keep the arrow keys panning —
   // but nothing else (no command hotkeys post-game).
   if(gameOver && window.seeMapMode && (e.key==='ArrowUp'||e.key==='ArrowDown'||e.key==='ArrowLeft'||e.key==='ArrowRight')) keys[e.key]=true;
   if(gameOver)return;
-  if(e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
   // Multiplayer chat (js/chat.js) — classic RTS binding. Once the box is
   // open, its own focused-input listener owns the keyboard (the guard
   // above skips INPUT targets), so this only ever OPENS it.
@@ -160,8 +164,9 @@ document.addEventListener('keydown',e=>{
     }
     let ids = window.ctrlGroups[n];
     if (ids && ids.length) {
-      let units = ids.map(id => entitiesById.get(id)).filter(u => u && u.hp > 0 && !u.garrisonedIn);
-      window.ctrlGroups[n] = units.map(u => u.id); // prune the dead
+      const members = ids.map(id => entitiesById.get(id)).filter(u => u && u.hp > 0 && u.team === myTeam);
+      window.ctrlGroups[n] = members.map(u => u.id);
+      const units = members.filter(u => !u.garrisonedIn); // a sheltered member can be recalled after it leaves
       if (units.length) {
         let again = window._lastGroupKey === n && (performance.now() - (window._lastGroupTime || 0)) < 450;
         selected = units;
@@ -357,6 +362,7 @@ function abortWallDrag(){
   window.wallPrimaryAxis = null;
 }
 function finalizeWallDrag(){
+  if (gameOver) { abortWallDrag(); return; }
   window.isDraggingWall = false;
   let start = window.wallDragStart;
   let end = window.wallDragEnd;
@@ -449,7 +455,7 @@ C.addEventListener('mousedown',e=>{
     // Placing/wall-dragging always takes priority over the minimap — the
     // minimap should never block or interfere with an action already in
     // progress, only offer camera-panning when nothing else claims the click.
-    if(placing){
+    if(placing && !gameOver){
       if (isWallBtype(placing)) {
         startWallDrag(e.clientX, e.clientY);
         justPlaced = true;
@@ -505,21 +511,7 @@ C.addEventListener('mousemove',e=>{
 });
 // Track mouse position globally so edge scroll works correctly when cursor is over UI panels
 document.addEventListener('mousemove',e=>{if(!gameOver || window.seeMapMode){mouseX=e.clientX;mouseY=e.clientY;}});
-// A trackpad two-finger swipe and a literal mouse wheel notch both arrive
-// as plain 'wheel' events with no dedicated flag telling them apart —
-// pinch/spread is the only unambiguous case (browsers set ctrlKey:true
-// specifically so apps can detect it). This is the same well-known
-// heuristic mapbox-gl's scroll-zoom handler uses for exactly this
-// distinction: Chrome/Safari also expose the legacy wheelDeltaY alongside
-// the standard deltaY, and for a trackpad swipe they derive it as exactly
-// wheelDeltaY = -3 * deltaY — a ratio a physical wheel notch essentially
-// never produces (wheelDeltaY there is a fixed step, e.g. ±120,
-// independent of deltaY's own magnitude). Firefox doesn't expose
-// wheelDelta* at all; there, deltaMode 0 (pixel-based) is trackpad-typical
-// while a real wheel reports deltaMode 1 (line-based).
-// A swipe is ONE gesture: an event within TRACKPAD_HOLD_MS of a trackpad one is a trackpad one too. (A glide's
-// straight-vertical events can fail the ratio test below — a zoomed page scales deltaY but not wheelDeltaY — and
-// each one that did zoomed the map a step in mid-pan: the view skipped.)
+// WheelEvent has no device identifier. Preserve the pan through the less distinctive events at the tail of a swipe.
 const TRACKPAD_HOLD_MS = 250; let _trackpadAt = -1e9;
 function isTrackpadWheel(e){
   const now = performance.now();
@@ -527,20 +519,25 @@ function isTrackpadWheel(e){
   return now - _trackpadAt < TRACKPAD_HOLD_MS;
 }
 function rawTrackpadWheel(e){
-  // Any horizontal component means a two-finger trackpad swipe — a plain
-  // mouse wheel is vertical-only — so treat it as a pan outright.
-  if(e.deltaX!==0) return true;
-  if(e.wheelDeltaY!==undefined){
-    // Trackpad: wheelDeltaY ≈ -3·deltaY. A physical notch instead reports a
-    // FIXED wheelDeltaY (±120) unrelated to deltaY's magnitude. The compare
-    // must be TOLERANT, not exact: a precision trackpad reports a fractional
-    // deltaY (e.g. 4.0000009) against an integer wheelDeltaY (-12), so an
-    // exact ===-3× check fails for every swipe (they'd all zoom, not pan).
-    // The residual is ~1e-5 for a trackpad vs. hundreds for a wheel notch —
-    // a <1 window separates them cleanly at any swipe speed.
-    return Math.abs(e.wheelDeltaY + 3*e.deltaY) < 1;
-  }
-  return e.deltaMode===0;
+  const mode = e.deltaMode;
+  if (e.deltaX !== 0) return true;
+  if (mode !== WheelEvent.DOM_DELTA_PIXEL) return false;
+  if (e.wheelDeltaY === undefined) return true;
+  // macOS commonly reports −3 × deltaY; other precision pads can send smaller fractions of a 120-unit notch.
+  return Math.abs(e.wheelDeltaY + 3 * e.deltaY) < 1 ||
+    (Math.abs(e.deltaY) < 40 && Math.abs(e.wheelDeltaY) < 120);
+}
+function panMapWithWheel(e){
+  if (e.ctrlKey || byId('map-wheel-zoom').checked) return false;
+  if (!byId('map-wheel-pan').checked && !isTrackpadWheel(e)) return false;
+  // Some Windows drivers send the same line- or page-based events for a pad and a mouse.
+  const mode = e.deltaMode;
+  const step = mode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+  camX += e.deltaX * (mode === WheelEvent.DOM_DELTA_PAGE ? e.currentTarget.clientWidth : step) / ZOOM;
+  camY += e.deltaY * (mode === WheelEvent.DOM_DELTA_PAGE ? e.currentTarget.clientHeight : step) / ZOOM;
+  clampCamera();
+  window.cameraFollowId = null;
+  return true;
 }
 C.addEventListener('wheel',e=>{
   // Camera-only (pan/zoom) — safe in the scenario editor too, so it runs in
@@ -549,23 +546,9 @@ C.addEventListener('wheel',e=>{
   // cursor, wheel notch zooms — identical gestures to normal gameplay.
   if(gameOver && !window.seeMapMode)return; // zoom stays live in See Map
   e.preventDefault();
-  if(e.ctrlKey){
-    // Pinch/spread — zoom, regardless of device (trackpad gesture or an
-    // actual Ctrl+wheel).
-    let factor=e.deltaY<0?1.02:1/1.02;
-    setZoomAroundPoint(ZOOM*factor,mouseX,mouseY);
-    return;
-  }
-  if(isTrackpadWheel(e)){
-    // Two-finger trackpad swipe (no pinch) — pan the view, same convention
-    // as Google Maps/Figma: the camera follows the scroll direction.
-    camX+=e.deltaX/ZOOM; camY+=e.deltaY/ZOOM; clampCamera();
-    window.cameraFollowId=null;
-    return;
-  }
-  // An actual mouse wheel notch — zoom, unchanged from before.
+  if(panMapWithWheel(e) || e.deltaY === 0) return;
   let factor=e.deltaY<0?1.02:1/1.02;
-  setZoomAroundPoint(ZOOM*factor,mouseX,mouseY);
+  setZoomAroundPoint(ZOOM*factor,e.clientX,e.clientY);
 },{passive:false});
 C.addEventListener('mouseup',e=>{
   if(window.__editorMode && !window.__editorGameInput)return; // scenario editor handles its own canvas input (but in Play, or with its Select tool)
@@ -646,11 +629,6 @@ document.addEventListener('contextmenu',e=>{
   }
 });
 
-window.addEventListener('blur',()=>{
-  middleDrag=false;
-  middleDragLast=null;
-});
-
 // ==============================
 // ---- INPUT: TOUCH (Mobile) ----
 // ==============================
@@ -680,6 +658,22 @@ let touchLastTapTime=0;       // for double-tap detection
 let touchLastTapUtype=null;   // utype of the unit tapped last, if any
 let touchLastTapWallId=null;  // unfinished wall foundation tapped last (chain-select on double-tap)
 
+function cancelMapGesture(){
+  clearTimeout(touchLongPressTimer);
+  touchAnchor = touchLast = null;
+  pinchStartDist = pinchStartZoom = null;
+  touchMoved = touchBoxSelectMode = placingTouchDrag = false;
+  dragStart = dragEnd = middleDragLast = null;
+  isDragging = middleDrag = minimapDragging = justPlaced = false;
+  if (window.isDraggingWall) abortWallDrag();
+  byId('minimap-wrap')?.classList.remove('drag-select-active');
+}
+window.addEventListener('blur', cancelMapGesture);
+C.addEventListener('touchcancel', () => {
+  lastTouchTime = performance.now();
+  cancelMapGesture();
+});
+
 C.addEventListener('touchstart',e=>{
   e.preventDefault();
   if(window.__editorMode && !window.__editorGameInput)return; // scenario editor handles its own canvas input (but in Play, or with its Select tool)
@@ -690,7 +684,7 @@ C.addEventListener('touchstart',e=>{
     let t=touches[0];
     // Placing/wall-dragging always takes priority over the minimap — see
     // the matching comment on the mouse path above.
-    if(!placing && isPointOnMinimap(t.clientX,t.clientY)){
+    if((!placing || gameOver) && isPointOnMinimap(t.clientX,t.clientY)){
       minimapDragging=true;
       minimapJump(t.clientX,t.clientY);
       return;
@@ -699,6 +693,7 @@ C.addEventListener('touchstart',e=>{
     touchLast={x:t.clientX,y:t.clientY};
     touchMoved=false;
     mouseX=t.clientX;mouseY=t.clientY; // for ghost preview
+    if (gameOver) return; // the finished map still accepts a one-finger pan
 
     if(isWallBtype(placing)){
       startWallDrag(t.clientX,t.clientY);
@@ -738,14 +733,8 @@ C.addEventListener('touchstart',e=>{
     // that was in progress (box-select arm/drag, wall-drag, placement drag —
     // the ghost stays, nothing is built; the next single-finger touch
     // starts a fresh placement drag).
-    placingTouchDrag=false;
+    cancelMapGesture();
     touchMoved=true;
-    touchAnchor=null;
-    clearTimeout(touchLongPressTimer);
-    touchBoxSelectMode=false;
-    dragStart=null;dragEnd=null;isDragging=false;
-    minimapDragging=false;
-    if(window.isDraggingWall)abortWallDrag();
     let mx=(touches[0].clientX+touches[1].clientX)/2;
     let my=(touches[0].clientY+touches[1].clientY)/2;
     touchLast={x:mx,y:my};
@@ -853,6 +842,7 @@ C.addEventListener('touchend',e=>{
   e.preventDefault();
   if(window.__editorMode && !window.__editorGameInput)return; // scenario editor handles its own canvas input (but in Play, or with its Select tool)
   lastTouchTime=performance.now(); // synthetic mouse events fire right after touchend
+  if (gameOver && !e.touches.length) { cancelMapGesture(); return; }
   // Only process tap when all fingers are lifted
   if(e.touches.length===0){
     clearTimeout(touchLongPressTimer);
@@ -911,14 +901,7 @@ C.addEventListener('touchend',e=>{
         touchLastTapWallId=tappedWallB?tappedWallB.id:null;
       }
     }
-    touchAnchor=null;
-    touchLast=null;
-    touchMoved=false;
-    pinchStartDist=null;
-    pinchStartZoom=null;
-    touchBoxSelectMode=false;
-    placingTouchDrag=false;
-    dragStart=null;dragEnd=null;isDragging=false;
+    cancelMapGesture();
   } else if(e.touches.length===1){
     // Went from 2 fingers to 1: update last position, stay in pan mode
     let t=e.touches[0];
@@ -959,7 +942,19 @@ function hasSelectedMobileWalkOrder(){
 // is also why a finished building can't be undone — nothing to cancel.
 let lastUndo = null;   // {kind:'select'|'orders'|'place', ...}
 function recordUndo(entry){ lastUndo = entry; }
-window.__clearUndo = () => { lastUndo = null; };
+function resetMatchInput(){
+  // Entity IDs start again in each world. No command, group or gesture can carry those IDs across.
+  cancelMapGesture();
+  keys = {};
+  pendingOrderUI.clear();
+  lastUndo = placing = null;
+  window.settingRally = window.settingGuard = false;
+  window.settingGarrison = window.cameraFollowId = null;
+  window.ctrlGroups = {};
+  window._lastGroupKey = null;
+  touchLastTapUtype = touchLastTapWallId = null;
+  if (window.resetPovInput) resetPovInput();
+}
 // Still undoable? A dead selection or an already-built foundation isn't.
 function undoAvailable(){
   if(!lastUndo) return false;
@@ -2087,6 +2082,7 @@ function refusePlacement(btype,x,y){
   return !canAfford(myTeam,cost) && refuseMsg('资源不足！');
 }
 function doPlace(sx,sy){
+  if (gameOver) return;
   let tile=screenToTile(sx,sy);
   let vils = selected.filter(s=>s.type==='unit'&&s.utype==='villager'&&s.team===myTeam);
   if(vils.length===0){
@@ -2186,6 +2182,7 @@ C.addEventListener('dblclick', e => {
 // Double-click / double-tap: every own unit of that type on screen, or a wall's
 // chain (unfinished) or run (completed). Shared with the 3D view (js/pov3d.js).
 function doubleSelectAt(sx, sy){
+  if (gameOver) return;
   let clicked = getUnitUnderCursor(sx, sy);
   if (clicked && clicked.team === myTeam) {
     selected = entities.filter(en => en.team === myTeam && en.type === 'unit' && en.utype === clicked.utype && isUnitOnScreen(en));

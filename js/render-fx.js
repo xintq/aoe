@@ -24,7 +24,7 @@ function ghostOverlay(){
       if (canPlace(placing, t.x, t.y, myTeam, window.__editorMode, window.__editorMode)) m.set(t.y * MAP + t.x, mk(t.x, t.y, 1, 1));
   } else {
     const tile = screenToTile(mouseX, mouseY); let ox = tile.x, oy = tile.y, bw = b.w, bh = b.h;
-    if (isGateBtype(placing)) { const fp = gateFootprint(tile.x, tile.y, (tx, ty) => gateBaseAt(tx, ty, placing, myTeam)); ox = fp.ox; oy = fp.oy; bw = fp.gw; bh = fp.gh; }
+    if (isGateBtype(placing)) { const fp = gateFootprint(tile.x, tile.y, placing, myTeam); ox = fp.ox; oy = fp.oy; bw = fp.gw; bh = fp.gh; }
     if (!canPlace(placing, tile.x, tile.y, myTeam, window.__editorMode, window.__editorMode)) return null;
     const e = mk(ox, oy, bw, bh); for (let dy = 0; dy < bh; dy++) for (let dx = 0; dx < bw; dx++) m.set((oy + dy) * MAP + ox + dx, e);
   }
@@ -77,8 +77,7 @@ function drawGhostArt(){
   let bw=b.w, bh_=b.h;
   let ox=tile.x, oy=tile.y;
   if(isGateBtype(placing)){
-    let isWall = (tx, ty) => gateBaseAt(tx, ty, placing, myTeam);
-    let fp = gateFootprint(tile.x, tile.y, isWall);
+    let fp = gateFootprint(tile.x, tile.y, placing, myTeam);
     ox=fp.ox; oy=fp.oy; bw=fp.gw; bh_=fp.gh;
     // Show EXACTLY the footprint that will be built (gateFootprint) — no
     // fabricated size (a full-1x3 fallback made the ghost jump + flip the
@@ -162,8 +161,10 @@ function drawMinimap(){
     miniDimsStale=false;
   }
   let mw=miniW,mh=miniH;
-  if(MC.width!==mw*dpr||MC.height!==mh*dpr){ // realloc only when the size actually changed
-    MC.width=mw*dpr;MC.height=mh*dpr;
+  // Canvas dimensions are integers, including at fractional Windows display scales.
+  const pixelW=Math.floor(mw*dpr), pixelH=Math.floor(mh*dpr);
+  if(MC.width!==pixelW||MC.height!==pixelH){ // realloc only when the size actually changed
+    MC.width=pixelW;MC.height=pixelH;
     MC.style.width=mw+'px';MC.style.height=mh+'px';
   }
   MX.setTransform(dpr,0,0,dpr,0,0);
@@ -181,11 +182,11 @@ function drawMinimap(){
     MX.fill();
   };
 
-  if(!miniTerrain||miniTerrain.width!==mw*dpr||miniTerrain.height!==mh*dpr
+  if(!miniTerrain||miniTerrain.width!==pixelW||miniTerrain.height!==pixelH
      ||performance.now()-miniTerrainAt>MINI_TERRAIN_REFRESH_MS){
     if(!miniTerrain)miniTerrain=document.createElement('canvas');
-    if(miniTerrain.width!==mw*dpr)miniTerrain.width=mw*dpr;
-    if(miniTerrain.height!==mh*dpr)miniTerrain.height=mh*dpr;
+    if(miniTerrain.width!==pixelW)miniTerrain.width=pixelW;
+    if(miniTerrain.height!==pixelH)miniTerrain.height=pixelH;
     let TX=miniTerrain.getContext('2d');
     // One pixel per tile on a MAP×MAP image, laid onto the diamond by the minimap's own iso transform in one draw —
     // a path fill per tile (MAP² of them) cost ~5ms a refresh, a visible hitch in the 3D view every quarter second.

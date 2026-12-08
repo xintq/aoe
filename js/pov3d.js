@@ -6651,8 +6651,10 @@ gl_Position = projectionMatrix * mvPosition;`;
   function resize(){
     const w = pip.clientWidth, h = pip.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    const size = renderer.getSize(new THREE.Vector2());
+    // setSize writes both canvas dimensions, clearing the frame even when its size is unchanged.
+    if (size.x !== w || size.y !== h) renderer.setSize(w, h, false);
+    if (camera.aspect !== w / h) { camera.aspect = w / h; camera.updateProjectionMatrix(); }
   }
 
   // ---- The camera ----
@@ -6852,7 +6854,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     bakesLeft = 1; rigSampleUntil = performance.now() + 1.5; rigTemplateBudget = 1; firstSamples = FIRST_SAMPLES; frameParts.tpl = 0; frameParts.inst = 0; frameParts.samp = 0; frameParts.pose = 0;
     if (warmFrames > 0) { if (warmFrames === 1) { prewarmDragon(); warmedKinds.clear(); warmQueue.length = 0; prewarmShapes(); } warmFrames--; bakesLeft = rigTemplateBudget = Infinity; rigSampleUntil = Infinity; } // a match's first frames: every unit in its real rig at once (no stand-ins turning into place); the building warm-up only queued (one kind a frame, a second on)
     else if (unrevealed) { bakesLeft = rigTemplateBudget = Infinity; rigSampleUntil = Infinity; }   // a switch from 2D: its first frame whole, drawn while the 2D still shows
-    if (steering && e) { steer(e, dt); actHeldTick(e, performance.now()); }
+    if (steering && e && !mapInputBlocked() && !gameOver) { steer(e, dt); actHeldTick(e, performance.now()); }
     const t0 = performance.now();
     if (groundFor !== map || groundData.length !== MAP * MAP * 4) { buildGround(); lastStatic = 0; }
     camDt = dt || 1 / 60; updateCamera(e);
@@ -7046,16 +7048,24 @@ gl_Position = projectionMatrix * mvPosition;`;
   // one finger = pan, long-press then drag = box select, two fingers = pinch-zoom. The arrows pan the map camera (input.js).
   // Placing: click places, drag lays walls; in first person while steering, click swings (and locks the mouse for mouse-look).
   const ptrs = new Map(); let drag = null, hoverXY = null;
+  function cancelPointerGesture(){
+    if (drag?.timer) clearTimeout(drag.timer);
+    if (drag?.kind === 'wall') abortWallDrag();
+    if (drag?.kind === 'minimap') minimapDragging = false;
+    drag = null;
+    showBox(null);
+  }
   function onDown(ev){
-    if (!world) return;
+    if (!world || mapInputBlocked() || (gameOver && !window.seeMapMode) || ptrs.size >= 2) return;
     const cv = renderer.domElement; cv.setPointerCapture(ev.pointerId);
     ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     const x = ev.clientX, y = ev.clientY, touch = ev.pointerType !== 'mouse';
-    if (ptrs.size === 2) { if (drag && drag.kind === 'wall') abortWallDrag(); const [a, b] = [...ptrs.values()]; drag = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x), dist: oDist, k: chaseK }; return; }
-    if (!touch && ev.button === 2) { drag = { kind: 'cmd', x, y }; return; }          // right button: a command on release (as 2D)
+    if (ptrs.size === 2) { cancelPointerGesture(); const [a, b] = [...ptrs.values()]; drag = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), dist: oDist, k: chaseK }; return; }
+    if (!gameOver && !touch && ev.button === 2) { drag = { kind: 'cmd', x, y }; return; }          // right button: a command on release (as 2D)
     if (!touch && ev.button === 1) { drag = { kind: 'pan', x, y, moved: false }; return; }
     if (ev.button !== 0 && !touch) return;
-    if (!placing && isPointOnMinimap(x, y)) { minimapJump(x, y); minimapDragging = true; drag = { kind: 'minimap' }; return; }
+    if ((!placing || gameOver) && isPointOnMinimap(x, y)) { minimapJump(x, y); minimapDragging = true; drag = { kind: 'minimap' }; return; }
+    if (gameOver) { drag = touch ? { kind: 'pan', x, y, moved: false } : null; return; }
     if (placing) { if (isWallBtype(placing)) { withPick(pick(x, y), () => startWallDrag(x, y)); drag = { kind: 'wall' }; } else drag = { kind: 'place', x, y }; return; }
     if (mode === 'eye' && steering) { // clicking another of your units takes you into its eyes; else a swing
       const locked = document.pointerLockElement === cv, r = cv.getBoundingClientRect(), p = locked ? pick(r.left + r.width / 2, r.top + r.height / 2) : pick(x, y);
@@ -7073,8 +7083,8 @@ gl_Position = projectionMatrix * mvPosition;`;
     const x = ev.clientX, y = ev.clientY, pp = ptrs.get(ev.pointerId);
     hoverXY = { x, y };
     if (pp) { pp.x = x; pp.y = y; }
-    if (!drag) return;
-    if (drag.kind === 'pinch' && ptrs.size >= 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
+    if (!drag || !pp) return;
+    if (drag.kind === 'pinch' && ptrs.size >= 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
       const r = drag.d / Math.max(20, d);                                                                // pinch: zoom (no rotation, as 2D)
       if (followId != null && mode === 'eye') { if (r > 1.3) { zoomOut(true); drag = null; } return; }
       if (followId != null && mode !== 'orbit') { if (drag.k * r < CHASE_MIN * 0.75) { zoomIn(true); drag = null; return; } chaseK = Math.max(CHASE_MIN, Math.min(CHASE_MAX, drag.k * r)); return; }
@@ -7097,7 +7107,16 @@ gl_Position = projectionMatrix * mvPosition;`;
     if (!world) return;
     const had = ptrs.delete(ev.pointerId); if (!had) return;
     const x = ev.clientX, y = ev.clientY, d = drag;
-    if (ptrs.size) { if (d && d.kind === 'pinch') drag = null; return; }
+    if (ev.type === 'pointercancel' || ev.type === 'lostpointercapture' || mapInputBlocked() || (gameOver && !window.seeMapMode)) {
+      cancelPointerGesture();
+      ptrs.clear();
+      return;
+    }
+    if (ptrs.size) {
+      const remaining = ptrs.values().next().value;
+      drag = { kind: 'pan', x: remaining.x, y: remaining.y, moved: true };
+      return;
+    }
     drag = null; showBox(null);
     if (!d) return;
     if (d.kind === 'minimap') { minimapDragging = false; return; }
@@ -7419,7 +7438,7 @@ gl_Position = projectionMatrix * mvPosition;`;
       pieces = tiles.map((t, i) => ({ ...fake(t.x, t.y, 1, 1), id: -1 - i, ok: fits(t.x, t.y) })); ok = true;
     } else {                                                             // one piece; a gate at the footprint it'd really take along the wall run (gateFootprint)
       let ox = t0.x, oy = t0.y, bw = b.w, bh = b.h;
-      if (isGateBtype(placing)) { const fp = gateFootprint(t0.x, t0.y, (tx, ty) => gateBaseAt(tx, ty, placing, myTeam)); ox = fp.ox; oy = fp.oy; bw = fp.gw; bh = fp.gh; }
+      if (isGateBtype(placing)) { const fp = gateFootprint(t0.x, t0.y, placing, myTeam); ox = fp.ox; oy = fp.oy; bw = fp.gw; bh = fp.gh; }
       ok = fits(t0.x, t0.y);
       pieces = [{ ...fake(ox, oy, bw, bh), ok }];
     }
@@ -7518,7 +7537,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     // Steering keys (and the world view's arrows) are caught before input.js's handlers.
     const typing = ev => ev.target && /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName); // e.g. MP chat
     window.addEventListener('keydown', ev => {
-      if (!pip || pip.style.display === 'none' || typing(ev)) return;
+      if (!pip || pip.style.display === 'none' || typing(ev) || ev.isComposing || ev.keyCode === 229 || mapInputBlocked() || gameOver) return;
       const k = ev.key.toLowerCase();
       if (steering) {
         if (ev.key === 'Escape') { if (world) leaveToMap(); else povClose(); }
@@ -7542,7 +7561,7 @@ gl_Position = projectionMatrix * mvPosition;`;
     const cv = renderer.domElement;
     if (cv.__wired) return; cv.__wired = true;
     cv.addEventListener('pointerdown', onDown); cv.addEventListener('pointermove', onMove);
-    cv.addEventListener('pointerup', onUp); cv.addEventListener('pointercancel', onUp);
+    cv.addEventListener('pointerup', onUp); cv.addEventListener('pointercancel', onUp); cv.addEventListener('lostpointercapture', onUp);
     cv.addEventListener('contextmenu', ev => ev.preventDefault());
     cv.addEventListener('pointerleave', () => { hoverXY = null; });
     cv.addEventListener('wheel', ev => { // the 2D rules: pinch/ctrl or a wheel notch zooms, a trackpad two-finger swipe pans (the map camera, which the 3D view follows)
@@ -7551,7 +7570,7 @@ gl_Position = projectionMatrix * mvPosition;`;
       if (followId != null && mode !== 'orbit') { // riding a character: any scroll / pinch zooms the chase camera
         if (ev.deltaY < 0 && chaseK <= CHASE_MIN) { zoomIn(false, wheelBy(ev)); return; }                                       // in past its nearest: into its eyes
         zoomPush = 0; chaseK = Math.max(CHASE_MIN, Math.min(CHASE_MAX, chaseK * Math.exp(Math.sign(ev.deltaY) * wheelBy(ev) * CHASE_PER_DELTA))); return; }
-      if (!ev.ctrlKey && isTrackpadWheel(ev)) { camX += ev.deltaX / ZOOM; camY += ev.deltaY / ZOOM; clampCamera(); window.cameraFollowId = null; return; }
+      if (panMapWithWheel(ev) || ev.deltaY === 0) return;
       if (mode === 'orbit') { zoomPush = 0; zoomBy *= ev.deltaY < 0 ? 1 / 1.02 : 1.02; zoomAt = { x: ev.clientX, y: ev.clientY }; } // a fixed 2% a step, as 2D; applied next frame
     }, { passive: false });
   }
@@ -7600,14 +7619,19 @@ gl_Position = projectionMatrix * mvPosition;`;
   }
 
   function povClose(){
+    followId = null;
     setSteering(false);
+    if (fadeIn) {
+      fadeIn = false;
+      const mm = document.getElementById('minimap-wrap');
+      if (mm) { mm.style.transition = ''; mm.style.opacity = ''; }
+    }
     if (unrevealed) { unrevealed = false; pip.style.visibility = ''; }
     if (fpDimmed) { fpDimmed = false; const mw = document.getElementById('minimap-wrap'); if (mw) mw.classList.remove('fp-active'); }
     if (document.pointerLockElement) document.exitPointerLock();
     cancelAnimationFrame(raf); raf = 0;
-    followId = null;
     if (pip) { pip.style.display = 'none'; setWorld(false); }
-    drag = null; ptrs.clear(); if (boxEl) boxEl.style.display = 'none';
+    cancelPointerGesture(); ptrs.clear();
     if (!scene) return;
     dropUnits();
     dropBuildings();
@@ -7639,6 +7663,17 @@ gl_Position = projectionMatrix * mvPosition;`;
 
   window.povOpen = povOpen;
   window.povClose = povClose;
+  window.resetPovInput = () => {
+    // A replacement world has new occupants for the same IDs. Discard the old possession locally.
+    steerId = null;
+    lastTap = hoverXY = null;
+    if (world) {
+      cancelPointerGesture(); ptrs.clear();
+      unfollow();
+      eye = camFrom = camLast = null;
+      if (document.pointerLockElement) document.exitPointerLock();
+    } else if (followId != null) povClose();
+  };
   window.povToggle = povToggle;
   // The player's view choice, kept across reloads (localStorage 'aoeView'); the URL's ?view= wins, and automated
   // browsers ignore the stored one (the battery's default stays 2D)

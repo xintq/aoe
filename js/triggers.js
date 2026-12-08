@@ -22,11 +22,11 @@ function resetScenario(){ scenarioScript = null; scenarioState = null; }
 // into plain triggers, then start the runtime. Called by loadScenario.
 function startScenario(spec){
   // `hint` rides along for the viewer's guide (js/scenario-ui.js); the sim never reads it.
-  let trig = (spec.triggers || []).map(t => ({ id: t.id, on: t.on !== false, repeat: !!t.repeat, when: t.when || [], do: t.do || [], hint: t.hint || null }));
+  let trig = (spec.triggers || []).map(t => ({ id: t.id, on: t.on !== false, repeat: !!t.repeat, when: t.when || [], do: (t.do || []).map(f => ({...f})), hint: t.hint || null }));
   let steps = spec.steps || [];
   let base = trig.length;
   steps.forEach((s, i) => {
-    let fx = (s.do || []).slice();
+    let fx = (s.do || []).map(f => ({...f}));
     if (i + 1 < steps.length) fx.push({ on: base + i + 1 });
     trig.push({ id: s.id || ('step' + i), on: i === 0, repeat: false, when: s.when || [], do: fx, hint: s.hint || null });
   });
@@ -80,6 +80,7 @@ function scenarioMatches(e, what){
 // Buildings count once complete unless `foundations` is set.
 function scenarioObjects(what, team, area, foundations){
   let a = area != null ? scenarioArea(area) : null;
+  if (area != null && !a) return [];
   return entities.filter(e => (team == null || e.team === team) && scenarioMatches(e, what)
     && (foundations || e.type !== 'building' || e.complete)
     && (!a || inScenarioArea(e, a)));
@@ -110,9 +111,13 @@ function scenarioEffect(f){
   else if (f.fail != null) st.obj[f.fail] = 3;
   else if (f.marker != null) { if (st.markers.indexOf(f.marker) < 0) st.markers.push(f.marker); }
   else if (f.unmark != null) st.markers = st.markers.filter(m => m !== f.unmark);
-  else if (f.camera != null) { let c = areaCenter(scenarioArea(f.camera)); st.cam = { n: (st.cam ? st.cam.n : 0) + 1, x: c.x, y: c.y }; }
+  else if (f.camera != null) {
+    let a = scenarioArea(f.camera);
+    if (a) st.cam = { n: (st.cam ? st.cam.n : 0) + 1, ...areaCenter(a) };
+  }
   else if (f.spawn != null) {                                                           // Create Object
     let a = scenarioArea(f.at), n = f.n || 1;
+    if (!a) return;
     for (let j = 0; j < n; j++) {
       let x = a.x + (j % a.w), y = a.y + (Math.floor(j / a.w) % a.h);
       let u = createUnit(f.spawn, x, y, team);
@@ -123,7 +128,8 @@ function scenarioEffect(f){
   }
   else if (f.convert != null) {                                                         // Change Ownership
     scenarioObjects(f.convert, f.from != null ? f.from : null, f.area, true).forEach(e => {
-      e.team = team;
+      e.team = f.to ?? team;
+      if (e.type === 'building') passabilityChangedAt(e.x, e.y, e.w, e.h);
       if (e.type === 'unit') { clearUnitPath(e); e.target = null; e.task = null; issueOrder(e, null); }
     });
     refreshPopulationCounts();
@@ -133,6 +139,7 @@ function scenarioEffect(f){
     if (!ids.length) return;
     let goal = f.to != null ? scenarioArea(f.to) : null;
     let tgt = f.target != null ? scenarioObjects(f.target, null, null, true)[0] : null;
+    if (!tgt && !goal) return; // the target may already have fallen before this trigger fired
     let c = tgt ? (tgt.type === 'building' ? footprintCenter(tgt) : tgt) : areaCenter(goal);
     execCommand({ kind: 'command', unitIds: ids, tileX: Math.floor(c.x), tileY: Math.floor(c.y), targetId: tgt ? tgt.id : null }, team);
   }

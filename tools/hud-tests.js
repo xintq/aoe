@@ -145,6 +145,17 @@ function pageSuite() {
     assert(Math.hypot(a.x - 31.5, a.y - 31.5) < 4, 'not standing watch at the building');
   });
 
+  T('control groups: recalling a group while a member is sheltered keeps it for later', () => {
+    stage();
+    const villager = createUnit('villager', 9, 9, 0), tc = entities.find(e => e.team === 0 && e.btype === 'TC');
+    const key = (ctrlKey = false) => document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'1', ctrlKey, bubbles:true}));
+    selected = [villager]; key(true);
+    enterGarrison(villager, tc); selected = []; key();
+    assert(!selected.length, 'a sheltered unit cannot be commanded on the map');
+    ejectGarrison(tc); key();
+    assert(selected.length === 1 && selected[0] === villager, 'an ejected unit still belongs to the group');
+  });
+
   T('guard: garrison release re-anchors at the drop spot; a FLAGGED post stays put', () => {
     stage();
     const m = createUnit('militia', 10, 10, 0);
@@ -342,6 +353,26 @@ function pageSuite() {
     assert(getComputedStyle(badge).pointerEvents === 'none', 'badge must be pointer-events:none');
     // No queue slots in the mobile skin — cancelling is classic-only.
     assert(!document.querySelector('#actions .queue-slot'), 'mobile skin must not render queue slots');
+  });
+
+  T('hud: an open economic build menu follows loss and replacement of the Town Center', () => {
+    stage();
+    const tc = entities.find(e => e.team === 0 && e.btype === 'TC');
+    selected = [createUnit('villager', 20, 20, 0)];
+    resourceStore(0).wood = 500;
+    updateUI();
+    document.querySelector('#actions [data-menu="eco"]').click();
+    const rebuildButton = () => document.querySelector('#actions [data-tip-key="TC"]');
+    assert(!rebuildButton(), 'a standing Town Center already occupies the slot');
+
+    tc.hp = 0;
+    handleDeath(tc, 1);
+    updateUI();
+    assert(!gameOver && rebuildButton(), 'the surviving villager needs the rebuild button without reopening the menu');
+    const replacement = placeBuilding('TC', 24, 24, 0).bldg;
+    assert(replacement && !replacement.complete, 'the villager can pay for a new foundation');
+    updateUI();
+    assert(!rebuildButton(), 'the new foundation occupies the slot immediately');
   });
 
   T('hud: action strip rebuilds when a selected foundation finishes (Cancel Build -> train actions)', () => {
@@ -1027,7 +1058,37 @@ function pageSuite() {
     teamAge[0] = 0;
   });
 
-
+  T('camera: vertical precision scrolling pans; a wheel notch or pinch zooms', () => {
+    stage();
+    const savedMode = document.querySelector('input[name="mapwheel"]:checked');
+    const initialZoom = ZOOM;
+    const scroll = (deltaY, wheelDeltaY, deltaMode = 0, ctrlKey = false) => {
+      const event = new WheelEvent('wheel', { deltaY, deltaMode, ctrlKey, clientX: W / 2, clientY: H / 2, cancelable: true });
+      Object.defineProperty(event, 'wheelDeltaY', { value: wheelDeltaY });
+      C.dispatchEvent(event);
+    };
+    try {
+      document.querySelector('input[name="mapwheel"][value="auto"]').click();
+      scroll(100, -120);
+      assert(ZOOM < initialZoom, 'a mouse wheel notch should zoom out');
+      const zoom = ZOOM, beforePan = camY;
+      scroll(8, -8);
+      assert(camY > beforePan && ZOOM === zoom, 'a small vertical trackpad movement should pan');
+      document.getElementById('map-wheel-pan').click();
+      const beforeLines = camY;
+      scroll(3, -120, WheelEvent.DOM_DELTA_LINE);
+      assert(Math.abs((camY - beforeLines) * zoom - 48) < 0.001 && ZOOM === zoom, 'line-based scrolling must pan in forced pan mode');
+      scroll(-8, 8, 0, true);
+      assert(ZOOM > zoom, 'Ctrl+wheel and pinch should still zoom in forced pan mode');
+      document.getElementById('map-wheel-zoom').click();
+      const beforeZoom = ZOOM;
+      scroll(8, -8);
+      assert(ZOOM < beforeZoom, 'forced zoom should override precision scrolling');
+    } finally {
+      savedMode.click();
+      setZoomAroundPoint(initialZoom, W / 2, H / 2);
+    }
+  });
 
   return results;
 }
@@ -1042,8 +1103,8 @@ function pageSuite() {
     // Aux pages (classic.html) used to be opened bare, so a JS error there
     // passed the suite silently — only the index page below had listeners.
     const auxErrors = [];
-    const newAuxPage = async () => {
-      const p = await ctx.newPage();
+    const newAuxPage = async (context = ctx) => {
+      const p = await context.newPage();
       await p.addInitScript(() => { window.__noHills = true; });   // flat ground: the tests click at flat-map points
       p.on('pageerror', e => auxErrors.push('pageerror: ' + String(e.message || e)));
       p.on('console', m => {
@@ -1346,18 +1407,59 @@ function pageSuite() {
       assertEq(JSON.stringify(r.ids), JSON.stringify(r.ab), 'undo restores BOTH previously selected units');
     });
 
-    await tapT('undo: a new match does not inherit the previous one\'s undo', async () => {
+    await tapT('restart: projectiles, control groups, placement and undo belong to one match', async () => {
       const r = await page.evaluate(tapStage(`
         const a=createUnit('militia',28,28,0), b=createUnit('militia',31,29,0);
         selected=[a]; window.__pts=(scr)=>({ b: scr(31.2,29.2) });`) + `;(()=>{
         const scr=(x,y)=>{const p=toIso(x,y);return{x:(p.ix-camX)*ZOOM+W/2,y:(p.iy-camY)*ZOOM+H/2+topH};};
         const g=scr(31.2,29.2); handleTap(g.x,g.y,false);   // a selection change = an undoable action
-        const before = window.undoAvailable();
+        const key = (key, ctrlKey=false) => document.body.dispatchEvent(new KeyboardEvent('keydown', {key, ctrlKey, bubbles:true}));
+        key('1', true);
+        placing='HOUSE';
+        window.cameraFollowId=selected[0].id;
+        const enemyTC=entities.find(e=>e.btype==='TC' && e.team===1);
+        spawnProjectile(selected[0], enemyTC);
+        const before = window.undoAvailable() && window.ctrlGroups[1]?.length && projectiles.length > 0;
         restartGame('standard');
-        return { before, after: window.undoAvailable() };
+        key('1');
+        return { before, undo: window.undoAvailable(), shots: projectiles.length, selection: selected.length,
+          placing, follow:window.cameraFollowId };
       })()`);
       assertEq(r.before, true, 'a selection change arms the undo');
-      assertEq(r.after, false, 'restarting the match clears it (no stale entry from last game)');
+      assertEq(r.undo, false, 'restarting clears undo');
+      assertEq(r.shots, 0, 'old projectiles cannot hit new occupants of reused entity IDs');
+      assertEq(r.selection, 0, 'the old group cannot select an unrelated unit');
+      assertEq(r.placing, null, 'the new map has no placement preview');
+      assertEq(r.follow, null, 'the new camera is free');
+    });
+
+    await tapT('pause menu: a Delete keypress cannot queue deletion for the resumed match', async () => {
+      await page.evaluate(tapStage(`
+        selected=[createUnit('villager',30,30,0)];window.__pts=()=>({});
+      `));
+      await page.locator('#menu-btn').click();
+      await page.keyboard.press('Delete');
+      const state = await page.evaluate(() => [localMenuOpen, selected.length, window.__cmds.length]);
+      assertEq(JSON.stringify(state), '[true,1,0]', 'the menu owns the keyboard');
+    });
+
+    await tapT('touch: cancelling a wall drag leaves placement armed for a fresh attempt', async () => {
+      const touchCtx = await browser.newContext({hasTouch:true, viewport:{width:950,height:720}});
+      try {
+        const p = await newAuxPage(touchCtx);
+        await p.goto(base + '/index.html', {waitUntil:'load'});
+        await p.evaluate(tapStage(`
+          selected=[createUnit('villager',30,30,0)];placing='WALL';window.__pts=()=>({});
+        `));
+        const touch = await touchCtx.newCDPSession(p);
+        await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x:350,y:330}]});
+        assertEq(await p.evaluate(() => window.isDraggingWall), true, 'the finger starts a wall preview');
+        await touch.send('Input.dispatchTouchEvent', {type:'touchCancel',touchPoints:[]});
+        const state = await p.evaluate(() => [window.isDraggingWall, placing, window.__cmds.length]);
+        assertEq(JSON.stringify(state), '[false,"WALL",0]', 'an interrupted touch must discard the unfinished gesture');
+      } finally {
+        await touchCtx.close();
+      }
     });
 
     await tapT('undo: a wall DRAG cancels every foundation it laid', async () => {
@@ -1522,6 +1624,33 @@ function pageSuite() {
       assertEq(r.sel, 1, 'the villager with no farm place stays selected');
       r = await tap(await page.evaluate(stage(2)));
       assertEq(r.sel, 0, 'villagers that all fit deselect (assign and move on)');
+    });
+
+    await tapT('game over: unchanged dimensions at 125% scaling do not clear the map canvases', async () => {
+      const scaled = await browser.newContext({ viewport: { width: 851, height: 733 }, deviceScaleFactor: 1.25, hasTouch: true });
+      try {
+        const p = await newAuxPage(scaled);
+        await p.goto(base + '/index.html?autostart', { waitUntil: 'load' });
+        await p.evaluate(() => entities.filter(e => e.team === myTeam && (e.btype === 'TC' || e.utype === 'villager')).forEach(deleteOwnedEntity));
+        await p.locator('#game-over-word').waitFor({ state: 'visible' });
+        const resets = await p.evaluate(() => {
+          drawMinimap();
+          const observer = new MutationObserver(() => {});
+          for (const canvas of [C, MC, miniTerrain]) observer.observe(canvas, { attributeFilter: ['width', 'height'] });
+          for (let frame = 0; frame < 3; frame++) {
+            window.dispatchEvent(new Event('resize'));
+            drawMinimap();
+          }
+          const changes = observer.takeRecords().length;
+          observer.disconnect();
+          return changes;
+        });
+        assertEq(resets, 0, 'unchanged backing stores must retain their contents');
+        await p.locator('#see-map-btn').click();
+        await p.locator('#game-over-screen').waitFor({ state: 'hidden' });
+      } finally {
+        await scaled.close();
+      }
     });
 
     await tapT('game over: See Map is view-only — no select, box-select or command over the frozen map', async () => {

@@ -199,6 +199,7 @@ function applyGameSettings(){
   let playersSel = document.querySelector('input[name="players"]:checked');
   let fogSel = document.querySelector('input[name="fogmode"]:checked');
   let dragonSel = document.querySelector('input[name="dragonmode"]:checked');
+  let wheelSel = document.querySelector('input[name="mapwheel"]:checked');
   try {
     if (diffSel) localStorage.setItem('aoeDifficulty', diffSel.value);
     if (sizeSel) localStorage.setItem('aoeMapSize', sizeSel.value);
@@ -206,6 +207,7 @@ function applyGameSettings(){
     if (playersSel) localStorage.setItem('aoePlayers', playersSel.value);
     if (fogSel) localStorage.setItem('aoeFogMode', fogSel.value);
     if (dragonSel) localStorage.setItem('aoeDragon', dragonSel.value);
+    if (wheelSel) localStorage.setItem('aoeMapWheel', wheelSel.value);
   } catch (e) {}
 }
 
@@ -234,7 +236,7 @@ function applyGameSettings(){
 // core.js having initialized.
 (function restoreGameSettings(){
   try {
-    [['aoeDifficulty','difficulty'], ['aoeMapSize','mapsize'], ['aoeGameSpeed','gamespeed'], ['aoePlayers','players'], ['aoeFogMode','fogmode'], ['aoeDragon','dragonmode']]
+    [['aoeDifficulty','difficulty'], ['aoeMapSize','mapsize'], ['aoeGameSpeed','gamespeed'], ['aoePlayers','players'], ['aoeFogMode','fogmode'], ['aoeDragon','dragonmode'], ['aoeMapWheel','mapwheel']]
       .forEach(([key, name]) => {
         let v = localStorage.getItem(key);
         if (!v) return;
@@ -756,18 +758,11 @@ function onHostClicked(){
   let desiredPeerId = window.__mpSession.loadedHostPeerId || null;
   window.__mpSession.loadedHostPeerId = null;
 
+  const epoch = netSessionEpoch;
   let hostPromise = hostSession(desiredPeerId);
   updateUiSwitchVisibility(); // netRole is 'host' from here — hide the page-switch link
   hostPromise.then(peerId => {
-    // Cancelled while the signaling server was still assigning an id
-    // (cancelHosting → teardownNet nulls netRole) — don't resurrect the
-    // "waiting" panel the user just dismissed, and destroy the
-    // just-created peer (hostSession assigned it to netPeer in finish(),
-    // AFTER teardownNet already ran) so no one can still join it.
-    if (netRole !== 'host') {
-      if (netPeer) { try { netPeer.destroy(); } catch (e) {} netPeer = null; }
-      return;
-    }
+    if (epoch !== netSessionEpoch || netRole !== 'host') return;
     // NOTE: the HOST's own ?host=<id> resume URL is deliberately NOT written
     // here — only once the match actually starts (setHostResumeUrl,
     // called from hostStartLockstepMatch / the save-resume path). Otherwise a
@@ -781,6 +776,7 @@ function onHostClicked(){
     if (typeof lobbyShareLink !== 'undefined') lobbyShareLink = link;
     showMpStatus('正在等待其他玩家加入…', link);
   }).catch(err => {
+    if (epoch !== netSessionEpoch) return;
     console.error('Failed to host:', err);
     showMpStatus('无法创建房间，详情见浏览器控制台。');
     if (hostBtn) hostBtn.disabled = false;
@@ -1021,7 +1017,9 @@ window.onGuestConnectionClosed = function(seat){
 // in hostSession() (js/net.js), same as it did for the original join.
 function attemptReconnect(){
   if (netConnected || gameOver) return;
-  joinSession(window.__mpSession.hostPeerId).catch(() => {
+  const epoch = netSessionEpoch;
+  joinSession(window.__mpSession.hostPeerId).catch(err => {
+    if (epoch !== netSessionEpoch || netRole !== 'guest' || err.name === 'AbortError') return;
     mpReconnectTimer = setTimeout(attemptReconnect, 3000);
   });
 }
@@ -1163,6 +1161,7 @@ function enterGuestJoinMode(hostPeerId){
 // random-id fallback, which would reclaim NOTHING (the guest would retry a
 // dead id forever).
 function enterHostResumeMode(peerId){
+  const epoch = netSessionEpoch;
   window.__mpSession.awaitingStateFromGuest = true;
   // This crashed page has no save file — the persisted session map
   // (js/net.js persistMpSessionMap, written while the match ran) is what
@@ -1183,9 +1182,12 @@ function enterHostResumeMode(peerId){
   showMpStatus('正在重新加入对局…');
   let attempts = 0;
   let tryHost = () => {
+    if (epoch !== netSessionEpoch) return;
     hostSession(peerId, true).then(() => {
+      if (epoch !== netSessionEpoch) return;
       showMpStatus('正在等待对手重连…');
     }).catch(err => {
+      if (epoch !== netSessionEpoch) return;
       attempts++;
       if (err && err.type === 'unavailable-id' && attempts < 10) {
         showMpStatus(`正在恢复房间…（第 ${attempts} 次尝试）`);
@@ -1204,10 +1206,12 @@ function enterHostResumeMode(peerId){
 // — otherwise "Could not connect" would be a dead end with a page refresh
 // as the only recourse.
 function attemptGuestJoin(){
+  const epoch = netSessionEpoch;
   let retryBtn = byId('mp-retry-btn');
   if (retryBtn) retryBtn.style.display = 'none';
   showMpStatus('正在连接房主…');
   joinSession(window.__mpSession.hostPeerId).catch(err => {
+    if (epoch !== netSessionEpoch || err.name === 'AbortError') return;
     console.error('Failed to join:', err);
     showMpStatus('连接失败，邀请链接可能无效或已过期。');
     if (retryBtn) retryBtn.style.display = '';
@@ -1348,10 +1352,11 @@ function restartGame(difficulty){
   entitiesById.clear();
   corpses = [];
   stuckArrows = [];
+  projectiles = [];
+  particles = [];
+  cmdMarkers = [];
   selected = [];
-  // The undo entry points at last match's entities — a stale 'select' entry
-  // would otherwise light the Undo arrow on a brand-new game.
-  if (window.__clearUndo) window.__clearUndo();
+  resetMatchInput();
   tick = 0;
   bumpSimGen(); // tick rewound to 0 — invalidate every registered sim cache (js/core.js)
   scoutedByMe.clear(); // fresh map, fresh fog memory — see js/core.js
@@ -1364,6 +1369,7 @@ function restartGame(difficulty){
   // attemptReconnect), which spans restartGame() calls rather than being
   // scoped to one "match" the way the above per-match state is.
   clearCommandQueue(); // js/commands.js — stale scheduled commands must never fire into a fresh match
+  lockstepEpoch = null; // fresh host and guest start on the same timeline after a loaded match
   // Fresh id sequences: entity ids are part of the deterministic sim (they
   // break distance-sort ties, key spatial maps, and feed the checksum) so
   // every peer must allocate the SAME ids for the same world. Without this
@@ -1407,7 +1413,16 @@ function restartGame(difficulty){
   window.lastUIState = null;
   window.lastSelListKey = null;
   window.lastSelGridDetails = null;
-  window.lastSelKey = null;
+  lastSelKey = '';
+  resetMatchResult();
+
+  // Re-generate map and spawn starts
+  init();
+
+  startGame(difficulty);
+}
+
+function resetMatchResult(){
   window.gameOverMenuShown = false; // re-arm the game-over "See Map" reveal (gameLoop)
   window.playedGameOverSound = false;
   window.__gameOverBannerDismissed = false; // fresh match → banner armed again
@@ -1415,11 +1430,6 @@ function restartGame(difficulty){
   { let sm = byId('see-map-btn'); if (sm) sm.style.display = 'none'; }
   { let sb = byId('scn-end-btn'); if (sb) sb.style.display = 'none'; }
   { let gos = byId('game-over-screen'); if (gos) gos.style.display = 'none'; }
-
-  // Re-generate map and spawn starts
-  init();
-  
-  startGame(difficulty);
 }
 
 function toggleCameraFollow(){

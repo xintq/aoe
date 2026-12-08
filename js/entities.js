@@ -17,9 +17,9 @@ function applyUnitTechStats(e){
   }
 }
 
-function createUnit(type,x,y,team){
+function makeUnit(type,x,y,team,id,female){
   let u=UNITS[type];
-  let e={id:nextId++,type:'unit',utype:type,x,y,fromX:x,fromY:y,tx:x,ty:y,team,hp:u.hp,maxHp:u.hp,
+  let e={id,type:'unit',utype:type,x,y,fromX:x,fromY:y,tx:x,ty:y,team,hp:u.hp,maxHp:u.hp,
     atk:u.atk,range:u.range,speed:u.speed,path:[],task:null,target:null,
     carrying:0,carryType:null,carryMax:10,atkCooldown:0,moveT:0,
     order:null, // THE exclusive standing order (issueOrder, js/commands.js) — any new order replaces it
@@ -30,9 +30,12 @@ function createUnit(type,x,y,team){
     // fresh units stared blankly. 1 = south, facing the viewer; the scout
     // starts in horse profile (7 = east) — a horse head-on reads poorly.
     dir: (type === 'scout' || type === 'knight') ? 7 : 1, facing: 1, facingNorth: false,
-    // Villagers are randomly male or female (cosmetic only, like AoE2)
-    female: type === 'villager' ? simRandom() < 0.5 : undefined};
+    female};
   applyUnitTechStats(e);
+  return e;
+}
+function createUnit(type,x,y,team){
+  let e = makeUnit(type, x, y, team, nextId++, type === 'villager' ? simRandom() < 0.5 : undefined);
   entities.push(e);
   entitiesById.set(e.id, e);
   return e;
@@ -49,6 +52,19 @@ function occupyFootprint(e){
 function stampBuildingFootprint(e){
   occupyFootprint(e);
   passabilityChangedAt(e.x,e.y,e.w||1,e.h||1);
+}
+function clearBuildingFootprint(e){
+  for (let y = e.y; y < e.y + e.h; y++) for (let x = e.x; x < e.x + e.w; x++) {
+    const tile = map[y]?.[x];
+    if (!tile || tile.occupied !== e.id) continue;
+    tile.occupied = null;
+    if (e.btype === 'FARM' && tile.t === TERRAIN.FARM) {
+      tile.t = TERRAIN.GRASS;
+      tile.res = 0;
+    }
+    markMapDirty(x, y);
+  }
+  passabilityChangedAt(e.x, e.y, e.w, e.h);
 }
 // The tile grid in snapshot form (lockstep rollback ring, resync): terrain and resources as flat typed arrays —
 // cloning MAP² tile objects every snapshot was most of multiplayer's per-tick overhead. `occupied` is derived and

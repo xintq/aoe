@@ -17,13 +17,71 @@ function rleEncode(arr){
   }
   return out;
 }
-function rleDecode(pairs, len){
-  let out = new Array(len), k = 0;
+function rleDecode(pairs, len, maxValue){
+  if (!Array.isArray(pairs) || pairs.length % 2 !== 0) throw new Error('Invalid RLE pairs');
+  const out = new Array(len);
+  let k = 0;
   for (let i = 0; i < pairs.length; i += 2) {
-    let v = pairs[i], n = pairs[i + 1];
-    for (let j = 0; j < n; j++) out[k++] = v;
+    const value = pairs[i], n = pairs[i + 1];
+    if (!Number.isInteger(value) || value < 0 || value > maxValue || !Number.isInteger(n) || n < 1 || n > len - k) {
+      throw new Error('Invalid grid run');
+    }
+    out.fill(value, k, k + n);
+    k += n;
   }
+  if (k !== len) throw new Error('Incomplete grid');
   return out;
+}
+
+// Decode and check the parts that index the world before replacing the current map, command queue or UI.
+function prepareSavedWorld(data){
+  const size = data.MAP, teams = data.numTeams ?? 2;
+  if (!Number.isInteger(size) || size < 1 || size > MAP_SIZES.huge ||
+      !Number.isInteger(teams) || teams < 1 || teams > PLAYER_TEAM_COLORS.length) throw new Error('Invalid world dimensions');
+  const cells = size * size;
+  const terrain = rleDecode(data.map.t, cells, Math.max(...Object.values(TERRAIN)));
+  const tiles = Array.from({length: size}, (_, y) => Array.from({length: size}, (_, x) =>
+    ({ t: terrain[y * size + x], res: 0, occupied: null })));
+  const stock = data.map.res ?? [];
+  if (!Array.isArray(stock) || stock.length % 2 !== 0) throw new Error('Invalid map resources');
+  for (let i = 0; i < stock.length; i += 2) {
+    const k = stock[i], amount = stock[i + 1];
+    if (!Number.isInteger(k) || k < 0 || k >= cells || !Number.isFinite(amount) || amount < 0) throw new Error('Invalid resource tile');
+    tiles[Math.floor(k / size)][k % size].res = amount;
+  }
+  for (const key of ['resources', 'teamControllers', 'aiStates', 'lastTeamHit', 'teamAlliance', 'defeatedTeams', 'teamAge', 'teamTechs', 'teamVisibleGrids', 'teamExploredGrids']) {
+    const list = data[key];
+    if (list != null && (!Array.isArray(list) || list.length !== teams)) throw new Error('Invalid team array: ' + key);
+  }
+  const hasStockpile = r => r && ['food', 'wood', 'gold', 'stone'].every(k => Number.isFinite(r[k]));
+  if (!data.resources || !data.resources.every(hasStockpile)) throw new Error('Invalid player resources');
+  if (data.teamAge && !data.teamAge.every(age => Number.isInteger(age) && AGES[age])) throw new Error('Invalid player age');
+  const ids = new Set();
+  for (const e of data.entities) {
+    if (!e || !Number.isInteger(e.id) || ids.has(e.id) || !Number.isFinite(e.x) || !Number.isFinite(e.y) || !Number.isInteger(e.team)) {
+      throw new Error('Invalid entity');
+    }
+    ids.add(e.id);
+    if (e.type === 'unit' && UNITS[e.utype] && Array.isArray(e.path)) continue;
+    if (e.type === 'building' && BLDGS[e.btype] && Number.isInteger(e.x) && e.x >= 0 && Number.isInteger(e.y) && e.y >= 0) continue;
+    throw new Error('Invalid unit or building');
+  }
+  for (const key of ['selectedIds', 'scoutedByMe', 'corpses', 'cmdMarkers', 'projectiles']) {
+    if (data[key] != null && !Array.isArray(data[key])) throw new Error('Invalid list: ' + key);
+  }
+  const pending = data.pendingCommands ?? [];
+  if (!Array.isArray(pending)) throw new Error('Invalid command queue');
+  for (const group of pending) {
+    if (!Array.isArray(group) || !Number.isInteger(group[0]) || !Array.isArray(group[1])) throw new Error('Invalid command group');
+    for (const c of group[1]) {
+      if (!c || !Number.isInteger(c.seat) || !Number.isInteger(c.seq) || typeof c.cmd?.kind !== 'string') throw new Error('Invalid pending order');
+    }
+  }
+  return {
+    tiles, teams,
+    explored: data.teamExploredGrids?.map(g => Uint8Array.from(rleDecode(g, cells, 1))),
+    visible: data.teamVisibleGrids?.map(g => Int32Array.from(rleDecode(g, cells, 1))),
+  };
 }
 
 function serializeGame(){
@@ -72,7 +130,7 @@ function serializeGame(){
       }
       return { t: rleEncode(t), res };
     })(),
-    entities, nextId,
+    entities, nextId, pendingCommands: pendingCommands(), commandEpoch: lockstepEpoch,
     // The sim PRNG cursor (js/core.js) IS sim state: it's checksummed and
     // rides lockstep snapshots, so a faithful snapshot must carry it too.
     // Without it a loaded save is NOT reproducible — the next simRandom()
@@ -190,32 +248,37 @@ function triggerLoadDialog(){
 //     applies any `resources`/`ages`/`controllers` the compact file carries).
 // Route by the version stamp (v4 saves carry an OBJECT map, so the old
 // map-shape test would misroute them to the scenario loader). Used by the
-// Load-Game button AND the editor. Returns 'save' | 'scenario'.
+// Load-Game button AND the editor. Returns 'save', 'scenario', or false on rejection.
 function loadGame(data){
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    if (window.showMsg) showMsg('无法识别此存档的格式');
+    return false;
+  }
   if (typeof loadScenario === 'function' && data.version == null) {
+    // An object map is a packed save. Without its version it cannot be opened as an empty scenario.
+    if (data.map != null && typeof data.map !== 'string' && typeof data.map !== 'number') {
+      if (window.showMsg) showMsg('存档缺少有效的版本信息');
+      return false;
+    }
     loadScenario(data);
     window.fogDisabled = data.fog !== true; // reveal the authored map (loadScenario also sets this)
     if (window.updateUI) updateUI();
     return 'scenario';
   }
-  applySavedGame(data);
-  return 'save';
+  return applySavedGame(data) ? 'save' : false;
 }
 
 function loadGameFromFile(file){
   if (!file) return;
   let reader = new FileReader();
   reader.onload = () => {
-    let data;
     try {
-      data = JSON.parse(reader.result);
+      const kind = loadGame(JSON.parse(reader.result));
+      if (kind === 'scenario' && window.showMsg) showMsg('场景已载入');
     } catch (err) {
-      console.error('Save file is not valid JSON:', err);
+      console.error('Failed to read game file:', err);
       if (window.showMsg) showMsg('读取失败，请选择有效的存档文件');
-      return;
     }
-    let kind = loadGame(data);
-    if (kind === 'scenario' && window.showMsg) showMsg('场景已载入');
   };
   reader.onerror = () => { if (window.showMsg) showMsg('无法读取存档文件'); };
   reader.readAsText(file);
@@ -224,7 +287,7 @@ function loadGameFromFile(file){
 function applySavedGame(data, opts){
   if (!data || typeof data !== 'object' || !Array.isArray(data.entities) || !data.map || !Array.isArray(data.map.t)) {
     if (window.showMsg) showMsg('无法识别此存档的格式');
-    return;
+    return false;
   }
   // serializeGame stamps the version — actually check it (the net layer's
   // NET_PROTOCOL_VERSION exists for the same reason), so a format change
@@ -233,15 +296,16 @@ function applySavedGame(data, opts){
   // back-compat shims, per convention.
   if (data.version !== 13) {
     if (window.showMsg) showMsg('此存档的版本为 ' + data.version + '，当前游戏仅支持 v13 存档');
-    return;
+    return false;
   }
   // Same-timebase gate: every stored tick-stamp (cooldowns, retry timers,
   // age clocks, AI windows) is denominated in the writing build's TPS.
   if (data.tps !== TPS) {
     if (window.showMsg) showMsg('存档每游戏秒模拟 ' + data.tps + ' 步，当前版本为 ' + TPS + ' 步，无法载入');
-    return;
+    return false;
   }
   try {
+    const world = prepareSavedWorld(data);
     MAP = data.MAP;
     // Math.round, not a bare assignment: a save taken from the GUEST side
     // can have a fractional tick (js/init.js's gameLoop() deliberately
@@ -256,31 +320,17 @@ function applySavedGame(data, opts){
     // breaking them forever with no error anywhere.
     tick = Math.round(data.tick) || 0;
     if (typeof clearCommandQueue === 'function') clearCommandQueue(); // (the old timeline's queued commands would replay as the loaded game reaches their ticks)
-    if (typeof lockstepEpoch !== 'undefined') lockstepEpoch = 'load-' + Date.now(); // a new command timeline (network bookkeeping, not sim): resynced guests clear theirs
+    // Loading a file starts a new timeline. A guest handing its live copy back after a host crash
+    // continues the old one: other guests must still be able to resend their own unacknowledged orders.
+    lockstepEpoch = opts?.fromOpponentMirror ? (data.commandEpoch ?? null) : mpRandomId();
     bumpSimGen(); // tick jumped — invalidate every registered sim cache (js/core.js)
     camX = data.camX || 0;
     camY = data.camY || 0;
     ZOOM = data.ZOOM || ZOOM;
     if (data.GAME_SPEED) setGameSpeed(data.GAME_SPEED);
 
-    // Rebuild the tile grid from the compact encoding: terrain RLE + sparse
-    // res. `occupied` starts null everywhere and is re-stamped from building
-    // footprints after the entities are restored below.
-    {
-      let flatT = rleDecode(data.map.t, MAP * MAP);
-      map = [];
-      for (let y = 0; y < MAP; y++) {
-        map[y] = [];
-        for (let x = 0; x < MAP; x++) map[y][x] = { t: flatT[y * MAP + x], res: 0, occupied: null };
-      }
-      let rr = data.map.res || [];
-      for (let i = 0; i < rr.length; i += 2) {
-        let k = rr[i];
-        map[Math.floor(k / MAP)][k % MAP].res = rr[i + 1];
-      }
-    }
-    // Sized per-team structures follow the save's team count.
-    NUM_TEAMS = data.numTeams || 2;
+    map = world.tiles;
+    NUM_TEAMS = world.teams;
     // The loader is ALWAYS team 0: MP file saves are host-authored
     // (host = team 0) and the loader re-hosts from them; the
     // crash-recovery handback (opts.fromOpponentMirror, js/net-sync.js)
@@ -291,13 +341,10 @@ function applySavedGame(data, opts){
     // re-lights the currently-visible ones), and rejoining guests get the
     // same grids via the lockstep resume push.
     resetTeamVision();
-    if (Array.isArray(data.teamExploredGrids)) {
-      teamExploredGrid = data.teamExploredGrids.map(g => Uint8Array.from(rleDecode(g, MAP * MAP)));
-    }
+    if (world.explored) teamExploredGrid = world.explored;
     // The visible grids as saved: kept until the next phase-anchored refresh, which recounts from scratch
-    const visRestored = Array.isArray(data.teamVisibleGrids);
-    if (visRestored) {
-      teamVisGrid = data.teamVisibleGrids.map(g => Int32Array.from(rleDecode(g, MAP * MAP)));
+    if (world.visible) {
+      teamVisGrid = world.visible;
       visionFreshTick = data.tick; visionRebuild = true;
     }
     // null grids = the save was taken with fog disabled: teamHasExplored
@@ -337,6 +384,7 @@ function applySavedGame(data, opts){
       if (e.type === 'building') stampBuildingFootprint(e);
     });
     nextId = data.nextId || (entities.reduce((m, e) => Math.max(m, e.id), 0) + 1);
+    rebuildBlockGrid(); // orders for tick + 1 run before update() rebuilds the unit occupancy grid
     // Restore the sim PRNG cursor so post-load randomness is reproducible and
     // matches the peer that saved. Older saves (pre-field) fall back to
     // reseeding from matchSeed, or leave the live cursor untouched as a last
@@ -349,6 +397,7 @@ function applySavedGame(data, opts){
     // entitiesById (by id, not by trusting any stale object reference) —
     // .filter(Boolean) drops anything that no longer exists (shouldn't
     // happen for a save/load round trip, but would for a hand-edited file).
+    resetMatchInput();
     selected = (data.selectedIds || []).map(id => entitiesById.get(id)).filter(Boolean);
 
     resources = data.resources || resources;
@@ -371,6 +420,7 @@ function applySavedGame(data, opts){
     restoreScenario(data.scenario); // (js/triggers.js)
     elevSpec = data.elevSpec || null;
     setCoSeats(data.coSeats); mySeat = 0;   // (a save is loaded by its host)
+    restorePendingCommands(data.pendingCommands);
 
     window.fogDisabled = !!data.fogDisabled;
     if (opts && opts.fromOpponentMirror) {
@@ -408,7 +458,7 @@ function applySavedGame(data, opts){
     window.currentVillagerMenu = data.currentVillagerMenu || 'main';
     // Genuinely session-only — not meaningful to carry over regardless of
     // what was happening when the file was saved.
-    window.playedGameOverSound = false;
+    resetMatchResult();
     window.lastUIState = null;
     window.lastSelListKey = null;
     window.lastSelGridDetails = null;
@@ -449,7 +499,7 @@ function applySavedGame(data, opts){
 
     if (window.updateBottomHeight) updateBottomHeight();
     if (typeof refreshPopulationCounts === 'function') refreshPopulationCounts();
-    if (!visRestored) updateTeamVision(); // (fog-off save: nothing to restore — build it cold before updateFog reads it)
+    if (!world.visible) updateTeamVision(); // (fog-off save: nothing to restore — build it cold before updateFog reads it)
     updateFog();
     updateUI();
 
@@ -458,10 +508,12 @@ function applySavedGame(data, opts){
       // loaded world to the guest and re-enter lockstep from it (same
       // machinery as desync recovery), then close the host's own menu so
       // its game loop resumes.
-      lockstepActive = true;
-      lockstepResetState();
-      DET.enabled = true;
-      lockstepResumeGuest();
+      if (!(opts && opts.fromOpponentMirror)) {
+        lockstepActive = true;
+        lockstepResetState();
+        DET.enabled = true;
+        lockstepResumeGuest();
+      }
       let menu = byId('tutorial');
       if (menu) menu.style.display = 'none';
       if (typeof localMenuOpen !== 'undefined') {
@@ -469,7 +521,7 @@ function applySavedGame(data, opts){
         recomputeGamePaused();
       }
       if (window.showMsg) showMsg('存档已载入，继续对局');
-    } else if (data.wasMultiplayerGame && typeof onHostClicked === 'function') {
+    } else if (!window.__editorMode && data.wasMultiplayerGame && typeof onHostClicked === 'function') {
       // Skip the manual "now open the menu and click Host yourself" step —
       // the file is already tagged as having come from a multiplayer
       // match, so we already know that's what the user wants. Keep the
@@ -497,11 +549,15 @@ function applySavedGame(data, opts){
     } else {
       let menu = byId('tutorial');
       if (menu) menu.style.display = 'none';
+      localMenuOpen = false;
+      recomputeGamePaused();
       if (window.enterDefaultView) window.enterDefaultView(); // the player's 2D/3D choice (js/pov3d.js)
       if (window.showMsg) showMsg('存档已载入');
     }
+    return true;
   } catch (err) {
     console.error('Load failed:', err);
     if (window.showMsg) showMsg('已识别存档格式，但无法恢复游戏');
+    return false;
   }
 }
